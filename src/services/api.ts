@@ -27,6 +27,11 @@ export const createCategory = (data: { name: string; icon?: string; showOnApp?: 
 export const updateCategory = (id: string, data: { name?: string; icon?: string; showOnApp?: boolean; image?: string; sortOrder?: number }) =>
   api.patch(`/categories/${id}`, data);
 export const deleteCategory = (id: string) => api.delete(`/categories/${id}`);
+// Subcategories
+export const getSubcategories = (categoryId?: string) => api.get('/subcategories' + (categoryId ? `?categoryId=${categoryId}` : ''));
+export const createSubcategory = (data: { parentCategoryId: string; name: string; icon?: string; sortOrder?: number; showOnApp?: boolean }) => api.post('/subcategories', data);
+export const updateSubcategory = (id: string, data: { name?: string; icon?: string; sortOrder?: number; showOnApp?: boolean }) => api.patch(`/subcategories/${id}`, data);
+export const deleteSubcategory = (id: string) => api.delete(`/subcategories/${id}`);
 
 // Settings
 export const getSettings = () => api.get('/settings');

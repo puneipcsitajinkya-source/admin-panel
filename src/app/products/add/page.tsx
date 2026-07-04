@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { createProduct, getCategories } from '@/services/api';
+import { createProduct, getCategories, getSubcategories } from '@/services/api';
 import Toast from '@/components/Toast';
 
 interface Category {
@@ -19,17 +19,23 @@ export default function AddProductPage() {
     description: '',
     price: '',
     category: '',
+    subcategory: '',
     image: '',
   });
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+  const [subcategories, setSubcategories] = useState<{ _id: string; name: string }[]>([]);
+  const [selectedCategoryId, setSelectedCategoryId] = useState('');
 
   useEffect(() => {
     getCategories()
       .then((res) => {
         setCategories(res.data);
         if (res.data && res.data.length > 0) {
-          setForm((prev) => ({ ...prev, category: res.data[0].name }));
+          const firstCategory = res.data[0];
+          setForm((prev) => ({ ...prev, category: firstCategory.name }));
+          setSelectedCategoryId(firstCategory._id);
+          getSubcategories(firstCategory._id).then((sres) => setSubcategories(sres.data || [])).catch(() => {});
         }
       })
       .catch((err) => {
@@ -53,6 +59,7 @@ export default function AddProductPage() {
         description: form.description,
         price: Number(form.price),
         category: form.category,
+        subcategory: form.subcategory || undefined,
         image: form.image || undefined,
       });
       setToast({ message: 'Product added successfully!', type: 'success' });
@@ -129,7 +136,19 @@ export default function AddProductPage() {
                 <select
                   className="form-input"
                   value={form.category}
-                  onChange={(e) => setForm({ ...form, category: e.target.value })}
+                  onChange={(e) => {
+                    const newCat = e.target.value;
+                    const catObj = categories.find((c) => c.name === newCat);
+                    setForm({ ...form, category: newCat, subcategory: '' });
+                    setSelectedCategoryId(catObj?._id || '');
+                    if (catObj?._id) {
+                      getSubcategories(catObj._id)
+                        .then((sres) => setSubcategories(sres.data || []))
+                        .catch(() => setSubcategories([]));
+                    } else {
+                      setSubcategories([]);
+                    }
+                  }}
                   required
                 >
                   <option value="" disabled>Select a category</option>
@@ -137,6 +156,20 @@ export default function AddProductPage() {
                     <option key={cat._id} value={cat.name}>
                       {cat.icon || '🏷️'} {cat.name}
                     </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="form-group">
+                <label className="form-label">Subcategory (optional)</label>
+                <select
+                  className="form-input"
+                  value={form.subcategory}
+                  onChange={(e) => setForm({ ...form, subcategory: e.target.value })}
+                >
+                  <option value="">All / None</option>
+                  {subcategories.map((s) => (
+                    <option key={s._id} value={s.name}>{s.name}</option>
                   ))}
                 </select>
               </div>

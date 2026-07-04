@@ -8,6 +8,7 @@ const navItems = [
   { href: '/products', label: 'Products', icon: '🛒' },
   { href: '/products/add', label: 'Add Product', icon: '➕' },
   { href: '/categories', label: 'Categories', icon: '🏷️' },
+  { href: '/subcategories', label: 'Subcategories', icon: '📑' },
   { href: '/orders', label: 'Orders', icon: '📦' },
   { href: '/settings', label: 'Settings', icon: '⚙️' },
 ];

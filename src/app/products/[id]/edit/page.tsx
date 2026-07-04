@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { useRouter, useParams } from 'next/navigation';
-import { getProduct, updateProduct, getCategories } from '@/services/api';
+import { getProduct, updateProduct, getCategories, getSubcategories } from '@/services/api';
 import Toast from '@/components/Toast';
 
 export default function EditProductPage() {
@@ -17,8 +17,11 @@ export default function EditProductPage() {
     mrp: '',
     discount: '',
     category: '',
+    subcategory: '',
     image: '',
   });
+  const [subcategories, setSubcategories] = useState<{ _id: string; name: string }[]>([]);
+  const [selectedCategoryId, setSelectedCategoryId] = useState('');
   const [loading, setLoading] = useState(false);
   const [fetching, setFetching] = useState(true);
   const [error, setError] = useState(false);
@@ -29,6 +32,7 @@ export default function EditProductPage() {
       .then(([prodRes, catRes]) => {
         const p = prodRes.data;
         setCategories(catRes.data);
+        const selectedCategory = catRes.data.find((c: any) => c.name === (p.category || catRes.data[0]?.name)) || catRes.data[0];
         setForm({
           nameEn: p.name?.en || '',
           nameMr: p.name?.mr || '',
@@ -36,9 +40,14 @@ export default function EditProductPage() {
           price: String(p.price),
           mrp: p.mrp != null ? String(p.mrp) : '',
           discount: p.discount != null ? String(p.discount) : '',
-          category: p.category || catRes.data[0]?.name || '',
+          category: selectedCategory?.name || '',
+          subcategory: p.subcategory || '',
           image: p.image || '',
         });
+        if (selectedCategory?._id) {
+          setSelectedCategoryId(selectedCategory._id);
+          getSubcategories(selectedCategory._id).then((sres) => setSubcategories(sres.data || [])).catch(() => setSubcategories([]));
+        }
       })
       .catch((err) => {
         console.error(err);
@@ -61,6 +70,7 @@ export default function EditProductPage() {
         mrp: Number(form.mrp),
         discount: Number(form.discount),
         category: form.category,
+        subcategory: form.subcategory || undefined,
         image: form.image || undefined,
       });
       setToast({ message: 'Product updated!', type: 'success' });
@@ -171,7 +181,19 @@ export default function EditProductPage() {
                   <select
                     className="form-input"
                     value={form.category}
-                    onChange={(e) => setForm({ ...form, category: e.target.value })}
+                    onChange={(e) => {
+                      const newCat = e.target.value;
+                      const catObj = categories.find((c) => c.name === newCat);
+                      setForm({ ...form, category: newCat, subcategory: '' });
+                      setSelectedCategoryId(catObj?._id || '');
+                      if (catObj?._id) {
+                        getSubcategories(catObj._id)
+                          .then((sres) => setSubcategories(sres.data || []))
+                          .catch(() => setSubcategories([]));
+                      } else {
+                        setSubcategories([]);
+                      }
+                    }}
                     required
                   >
                     {form.category && !categories.some(c => c.name.toLowerCase() === form.category.toLowerCase()) && (
@@ -183,6 +205,20 @@ export default function EditProductPage() {
                       <option key={cat._id} value={cat.name}>
                         {cat.icon || '🏷️'} {cat.name}
                       </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label">Subcategory (optional)</label>
+                  <select
+                    className="form-input"
+                    value={form.subcategory}
+                    onChange={(e) => setForm({ ...form, subcategory: e.target.value })}
+                  >
+                    <option value="">All / None</option>
+                    {subcategories.map((s) => (
+                      <option key={s._id} value={s.name}>{s.name}</option>
                     ))}
                   </select>
                 </div>

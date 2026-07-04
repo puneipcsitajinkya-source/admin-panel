@@ -1,10 +1,13 @@
 /** @type {import('next').NextConfig} */
+const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+const apiHost = new URL(apiUrl).hostname;
+
 const nextConfig = {
   images: {
     remotePatterns: [
       {
         protocol: 'http',
-        hostname: '13.201.103.106',
+        hostname: apiHost,
         pathname: '/uploads/**',
       },
       {
@@ -21,7 +24,7 @@ const nextConfig = {
     return [
       {
         source: '/api-proxy/:path*',
-        destination: 'http://13.201.103.106/:path*',
+        destination: `${apiUrl}/:path*`,
       },
     ];
   },
