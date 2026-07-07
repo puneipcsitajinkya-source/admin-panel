@@ -1,5 +1,5 @@
 /** @type {import('next').NextConfig} */
-const apiUrl = 'http://13.201.103.106';
+const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
 const apiHost = new URL(apiUrl).hostname;
 
 const nextConfig = {

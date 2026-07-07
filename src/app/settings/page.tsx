@@ -18,6 +18,7 @@ export default function SettingsPage() {
     freeDeliveryThreshold: 0,
     contactNumber: '9239321112',
     defaultLanguage: 'en',
+    checkoutDisabled: false,
   });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -40,6 +41,7 @@ export default function SettingsPage() {
           freeDeliveryThreshold: res.data.freeDeliveryThreshold || 0,
           contactNumber: res.data.contactNumber || '9239321112',
           defaultLanguage: res.data.defaultLanguage || 'en',
+          checkoutDisabled: res.data.checkoutDisabled || false,
         });
       })
       .catch((err) => {
@@ -258,6 +260,29 @@ export default function SettingsPage() {
                     />
                   </div>
                 )}
+              </div>
+            </div>
+
+            <div className="card" style={{ marginBottom: 24 }}>
+              <div className="card-header">
+                <div className="card-title">🛑 Order / Checkout Control</div>
+              </div>
+              <div className="card-body" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <div>
+                    <div style={{ fontWeight: 600, color: 'var(--text-primary)', marginBottom: 4 }}>Disable Checkout / Orders</div>
+                    <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>Turn this on to stop users from placing new orders from the app.</div>
+                  </div>
+                  <label className="switch-container" style={{ position: 'relative', display: 'inline-block', width: 48, height: 24 }}>
+                    <input
+                      type="checkbox"
+                      checked={settings.checkoutDisabled}
+                      onChange={(e) => setSettings({ ...settings, checkoutDisabled: e.target.checked })}
+                      style={{ opacity: 0, width: 0, height: 0 }}
+                    />
+                    <span className={`switch-slider ${settings.checkoutDisabled ? 'active' : ''}`} />
+                  </label>
+                </div>
               </div>
             </div>
 
