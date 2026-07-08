@@ -1,6 +1,7 @@
 import axios from 'axios';
 
-export const API_BASE =  'http://13.201.103.106:3001';
+const configuredApiBase = process.env.NEXT_PUBLIC_API_URL?.trim();
+export const API_BASE = configuredApiBase || '/api-proxy';
 
 export const api = axios.create({
   baseURL: API_BASE,
