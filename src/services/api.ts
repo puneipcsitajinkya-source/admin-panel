@@ -3,7 +3,7 @@ import axios from 'axios';
 const API_BASE = '/api-proxy';
 
 export const api = axios.create({
-  baseURL: 'http://13.201.103.106',
+  baseURL: 'http://13.201.103.106:3001',
 });
 
 // Products
