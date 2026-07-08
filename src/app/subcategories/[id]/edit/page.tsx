@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { useRouter, useParams } from 'next/navigation';
-import { getCategories } from '@/services/api';
+import { getCategories, API_BASE } from '@/services/api';
 import Toast from '@/components/Toast';
 
 interface Category {
@@ -42,8 +42,8 @@ export default function EditSubcategoryPage() {
         const catRes = await getCategories();
         setCategories(catRes.data);
 
-        // Fetch subcategory details by ID from backend
-        const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001'}/subcategories/${id}`);
+        // Fetch subcategory details by ID from the same-origin API proxy
+        const response = await fetch(`${API_BASE}/subcategories/${id}`);
         if (!response.ok) throw new Error('Subcategory not found');
         const subcategory: Subcategory = await response.json();
 
@@ -73,7 +73,7 @@ export default function EditSubcategoryPage() {
 
     setLoading(true);
     try {
-      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001'}/subcategories/${id}`, {
+      const response = await fetch(`${API_BASE}/subcategories/${id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
