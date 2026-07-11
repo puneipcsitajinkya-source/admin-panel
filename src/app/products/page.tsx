@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { getProducts, createProduct, updateProduct, deleteProduct, getCategories } from '@/services/api';
+import { getProducts, createProduct, updateProduct, deleteProduct, getCategories, getSubcategories } from '@/services/api';
 import Toast from '@/components/Toast';
 
 interface Product {
@@ -26,23 +26,25 @@ interface Category {
   icon: string;
 }
 
-const emptyForm = { nameEn: '', nameMr: '', description: '', price: '', mrp: '', discount: '0', unit: '1 pc', inStock: true, brand: '', category: '', image: '' };
+const emptyForm = { nameEn: '', nameMr: '', description: '', price: '', mrp: '', discount: '0', unit: '1 pc', inStock: true, brand: '', category: '', subcategory: '', image: '' };
 
 export default function ProductsPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+  const [search, setSearch] = useState('');
 
   // Modal state
   const [modal, setModal] = useState<'add' | 'edit' | null>(null);
   const [editId, setEditId] = useState<string | null>(null);
   const [form, setForm] = useState({ ...emptyForm });
+  const [subcategories, setSubcategories] = useState<{ _id: string; name: string }[]>([]);
   const [saving, setSaving] = useState(false);
 
-  const load = () => {
+  const load = (searchTerm: string = '') => {
     setLoading(true);
-    Promise.all([getProducts(), getCategories()])
+    Promise.all([getProducts(searchTerm ? { search: searchTerm } : undefined), getCategories()])
       .then(([prodRes, catRes]) => {
         setProducts(prodRes.data);
         const seen = new Set<string>();
@@ -53,6 +55,10 @@ export default function ProductsPage() {
           return true;
         });
         setCategories(uniqueCats);
+          // preload subcategories for first category
+          if (uniqueCats[0]?._id) {
+            getSubcategories(uniqueCats[0]._id).then((sres) => setSubcategories(sres.data || [])).catch(() => setSubcategories([]));
+          }
       })
       .catch((err) => {
         console.error(err);
@@ -62,6 +68,10 @@ export default function ProductsPage() {
   };
 
   useEffect(() => { load(); }, []);
+
+  const handleSearch = () => {
+    load(search);
+  };
 
   const openAdd = () => {
     setForm({ ...emptyForm, category: categories[0]?.name || 'Vegetables' });
@@ -82,9 +92,17 @@ export default function ProductsPage() {
       inStock: product.inStock !== undefined ? product.inStock : true,
       category: product.category || categories[0]?.name || 'Vegetables',
       image: product.image || '',
+      subcategory: (product as any).subcategory || '',
     });
     setEditId(product._id);
     setModal('edit');
+    // Ensure subcategories for the product's category are loaded
+    const catObj = categories.find((c) => c.name === (product.category || categories[0]?.name));
+    if (catObj?._id) {
+      getSubcategories(catObj._id).then((sres) => setSubcategories(sres.data || [])).catch(() => setSubcategories([]));
+    } else {
+      setSubcategories([]);
+    }
   };
 
   const closeModal = () => { setModal(null); setEditId(null); };
@@ -109,6 +127,7 @@ export default function ProductsPage() {
       brand: form.brand,
       inStock: form.inStock,
       category: form.category,
+      subcategory: (form as any).subcategory || undefined,
       image: form.image || undefined,
     };
     try {
@@ -120,7 +139,7 @@ export default function ProductsPage() {
         setToast({ message: '✅ Product updated!', type: 'success' });
       }
       closeModal();
-      load();
+      load(search);
     } catch {
       setToast({ message: 'Failed to save product', type: 'error' });
     } finally {
@@ -133,7 +152,7 @@ export default function ProductsPage() {
     try {
       await deleteProduct(id);
       setToast({ message: `"${name}" deleted`, type: 'success' });
-      load();
+      load(search);
     } catch {
       setToast({ message: 'Failed to delete product', type: 'error' });
     }
@@ -141,8 +160,31 @@ export default function ProductsPage() {
 
   return (
     <>
-      <div className="topbar">
-        <div className="topbar-title">Products</div>
+      <div className="topbar" style={{ gap: 12, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1, minWidth: 220 }}>
+          <div className="topbar-title">Products</div>
+          <div style={{ display: 'flex', gap: 8, flex: 1, minWidth: 220 }}>
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
+              placeholder="Search products..."
+              style={{ flex: 1, padding: '10px 12px', borderRadius: 10, border: '1px solid var(--border)', minWidth: 0 }}
+            />
+            <button className="btn btn-secondary" type="button" onClick={handleSearch}>
+              Search
+            </button>
+            {search ? (
+              <button
+                className="btn btn-secondary"
+                type="button"
+                onClick={() => { setSearch(''); load(); }}
+              >
+                Clear
+              </button>
+            ) : null}
+          </div>
+        </div>
         <button className="btn btn-primary" onClick={openAdd}>➕ Add Product</button>
       </div>
 
@@ -390,6 +432,52 @@ export default function ProductsPage() {
                     value={form.description}
                     onChange={(e) => setForm({ ...form, description: e.target.value })}
                   />
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginTop: 12 }}>
+                  <div className="form-group">
+                    <label className="form-label">Category</label>
+                    <select
+                      className="form-input"
+                      value={form.category}
+                      onChange={(e) => {
+                        const newCat = e.target.value;
+                        setForm({ ...form, category: newCat, subcategory: '' });
+                        const catObj = categories.find((c) => c.name === newCat);
+                        if (catObj?._id) {
+                          getSubcategories(catObj._id).then((sres) => setSubcategories(sres.data || [])).catch(() => setSubcategories([]));
+                        } else {
+                          setSubcategories([]);
+                        }
+                      }}
+                      required
+                    >
+                      {form.category && !categories.some(c => c.name.toLowerCase() === form.category.toLowerCase()) && (
+                        <option value={form.category}>
+                          {form.category} (Not in category list)
+                        </option>
+                      )}
+                      {categories.map((cat) => (
+                        <option key={cat._id} value={cat.name}>
+                          {cat.icon} {cat.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="form-group">
+                    <label className="form-label">Subcategory</label>
+                    <select
+                      className="form-input"
+                      value={(form as any).subcategory || ''}
+                      onChange={(e) => setForm({ ...form, subcategory: e.target.value })}
+                    >
+                      <option value="">All / None</option>
+                      {subcategories.map((s) => (
+                        <option key={s._id} value={s._id}>{s.name}</option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
 
                 <div className="modal-footer">

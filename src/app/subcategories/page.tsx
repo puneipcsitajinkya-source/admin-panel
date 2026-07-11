@@ -9,6 +9,7 @@ interface Subcategory {
   name: string;
   parentCategoryId: string;
   icon?: string;
+  image?: string;
   sortOrder?: number;
   showOnApp?: boolean;
 }
@@ -16,6 +17,7 @@ interface Subcategory {
 interface Category {
   _id: string;
   name: string;
+  icon?: string;
 }
 
 export default function SubcategoriesPage() {
@@ -27,11 +29,31 @@ export default function SubcategoriesPage() {
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
 
+  const normalizeParentCategoryId = (value: unknown) => {
+    if (!value) return '';
+    if (typeof value === 'string') return value;
+    if (typeof value === 'object' && value !== null && '_id' in value && typeof (value as { _id?: unknown })._id === 'string') {
+      return (value as { _id: string })._id;
+    }
+    return '';
+  };
+
+  const normalizeSubcategories = (value: unknown) => {
+    if (Array.isArray(value)) return value;
+    if (value && typeof value === 'object') {
+      const candidate = value as Record<string, unknown>;
+      if (Array.isArray(candidate.data)) return candidate.data;
+      if (Array.isArray(candidate.value)) return candidate.value;
+    }
+    return [];
+  };
+
   useEffect(() => {
     Promise.all([getCategories(), getSubcategories()])
       .then(([catRes, subRes]) => {
-        setCategories(catRes.data);
-        setSubcategories(subRes.data || []);
+        setCategories(catRes.data || []);
+        const normalizedSubcategories = normalizeSubcategories(subRes.data);
+        setSubcategories(normalizedSubcategories as Subcategory[]);
         if (catRes.data && catRes.data.length > 0) {
           setSelectedCategory(catRes.data[0]._id);
         }
@@ -44,10 +66,11 @@ export default function SubcategoriesPage() {
   }, []);
 
   const filteredSubcategories = selectedCategory
-    ? subcategories.filter((sub) => sub.parentCategoryId === selectedCategory)
-    : [];
+    ? subcategories.filter((sub) => normalizeParentCategoryId(sub.parentCategoryId) === selectedCategory)
+    : subcategories;
 
   const getCategoryName = (categoryId: string) => {
+    if (!categoryId) return 'All Categories';
     return categories.find((c) => c._id === categoryId)?.name || 'Unknown';
   };
 
@@ -72,94 +95,177 @@ export default function SubcategoriesPage() {
       </div>
       <div className="page-content">
         {loading ? (
-          <div className="loading-spinner" style={{ minHeight: 200 }}><div className="spinner" /></div>
+          <div className="loading-spinner" style={{ minHeight: 200 }}>
+            <div className="spinner" />
+          </div>
         ) : (
           <>
-            <div style={{ marginBottom: 20 }}>
-              <label className="form-label">Filter by Category</label>
-              <select
-                className="form-input"
-                value={selectedCategory}
-                onChange={(e) => setSelectedCategory(e.target.value)}
-              >
-                <option value="">All Categories</option>
-                {categories.map((cat) => (
-                  <option key={cat._id} value={cat._id}>
-                    {cat.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {filteredSubcategories.length > 0 ? (
-              <div className="card">
-                <div className="card-header">
-                  <div className="card-title">
-                    📑 {getCategoryName(selectedCategory)} ({filteredSubcategories.length})
-                  </div>
+            <div style={{ display: 'flex', gap: 20, flexWrap: 'wrap' }}>
+              <div style={{ minWidth: 220, flexShrink: 0 }}>
+                <div style={{ marginBottom: 12, fontSize: 14, fontWeight: 700, color: '#0f172a' }}>
+                  Categories
                 </div>
-                <div style={{ overflowX: 'auto' }}>
-                  <table className="table">
-                    <thead>
-                      <tr>
-                        <th>Name</th>
-                        <th>Icon</th>
-                        <th>Sort Order</th>
-                        <th>Show on App</th>
-                        <th>Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {filteredSubcategories.map((sub) => (
-                        <tr key={sub._id}>
-                          <td>{sub.name}</td>
-                          <td>{sub.icon || '—'}</td>
-                          <td>{sub.sortOrder || '—'}</td>
-                          <td>
-                            <span style={{ color: sub.showOnApp ? '#16a34a' : '#dc2626' }}>
-                              {sub.showOnApp ? '✓ Yes' : '✗ No'}
-                            </span>
-                          </td>
-                          <td>
-                            <button
-                              className="btn btn-sm btn-primary"
-                              onClick={() => router.push(`/subcategories/${sub._id}/edit`)}
-                            >
-                              Edit
-                            </button>
-                            <button
-                              className="btn btn-sm btn-secondary"
-                              onClick={() => setDeleteConfirm(sub._id)}
-                            >
-                              Delete
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            ) : (
-              <div className="card" style={{ padding: '40px 20px', textAlign: 'center' }}>
-                <span style={{ fontSize: 48, display: 'block', marginBottom: 16 }}>📑</span>
-                <div className="card-title" style={{ fontSize: 18, marginBottom: 8 }}>
-                  No Subcategories
-                </div>
-                <p style={{ color: 'var(--text-muted)', marginBottom: 20, fontSize: 14 }}>
-                  {selectedCategory
-                    ? 'No subcategories found for this category.'
-                    : 'Select a category to view its subcategories.'}
-                </p>
                 <button
-                  className="btn btn-primary"
-                  onClick={() => router.push('/subcategories/add')}
-                  style={{ margin: '0 auto' }}
+                  type="button"
+                  onClick={() => setSelectedCategory('')}
+                  style={{
+                    width: '100%', textAlign: 'left', padding: '10px 14px', marginBottom: 10,
+                    borderRadius: 14, border: '1px solid #e2e8f0', backgroundColor: !selectedCategory ? '#a855f7' : '#f8fafc',
+                    color: !selectedCategory ? '#ffffff' : '#0f172a', cursor: 'pointer'
+                  }}
                 >
-                  ➕ Create First Subcategory
+                  All Categories
                 </button>
+                {categories.map((cat) => (
+                  <button
+                    key={cat._id}
+                    type="button"
+                    onClick={() => setSelectedCategory(cat._id)}
+                    style={{
+                      width: '100%', textAlign: 'left', padding: '10px 14px', marginBottom: 8,
+                      borderRadius: 14, border: '1px solid #e2e8f0',
+                      backgroundColor: selectedCategory === cat._id ? '#a855f7' : '#f8fafc',
+                      color: selectedCategory === cat._id ? '#ffffff' : '#0f172a',
+                      cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8,
+                    }}
+                  >
+                    <span>{cat.icon || '🏷️'}</span>
+                    <span>{cat.name}</span>
+                  </button>
+                ))}
               </div>
-            )}
+
+              <div style={{ flex: 1, minWidth: 0 }}>
+                {filteredSubcategories.length > 0 ? (
+                  <div className="card">
+                    <div className="card-header">
+                      <div className="card-title">
+                        📑 {getCategoryName(selectedCategory)} ({filteredSubcategories.length})
+                      </div>
+                    </div>
+                    <div style={{ padding: 16 }}>
+                      <div
+                        style={{
+                          display: 'grid',
+                          gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))',
+                          gap: 16,
+                        }}
+                      >
+                        {filteredSubcategories.map((sub) => (
+                          <div
+                            key={sub._id}
+                            className="card"
+                            style={{
+                              padding: 16,
+                              borderRadius: 18,
+                              border: '1px solid #e2e8f0',
+                              backgroundColor: '#ffffff',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              justifyContent: 'space-between',
+                              minHeight: 190,
+                            }}
+                          >
+                            <div>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 }}>
+                                {sub.image ? (
+                                  <img
+                                    src={sub.image}
+                                    alt={sub.name}
+                                    style={{ width: 44, height: 44, borderRadius: 14, objectFit: 'cover', backgroundColor: '#ecebff' }}
+                                  />
+                                ) : (
+                                  <div
+                                    style={{
+                                      width: 44,
+                                      height: 44,
+                                      borderRadius: 14,
+                                      backgroundColor: '#ede9fe',
+                                      display: 'grid',
+                                      placeItems: 'center',
+                                      fontSize: 22,
+                                    }}
+                                  >
+                                    {sub.icon || '🏷️'}
+                                  </div>
+                                )}
+                                <div style={{ minWidth: 0 }}>
+                                  <div style={{ fontSize: 16, fontWeight: 700, color: '#0f172a', marginBottom: 4 }}>
+                                    {sub.name}
+                                  </div>
+                                  <div style={{ fontSize: 13, color: '#64748b' }}>
+                                    {getCategoryName(sub.parentCategoryId)}
+                                  </div>
+                                </div>
+                              </div>
+                              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 14 }}>
+                                <span
+                                  style={{
+                                    fontSize: 12,
+                                    color: '#475569',
+                                    backgroundColor: '#f8fafc',
+                                    padding: '6px 10px',
+                                    borderRadius: 999,
+                                  }}
+                                >
+                                  {sub.showOnApp ? 'Visible' : 'Hidden'}
+                                </span>
+                                <span
+                                  style={{
+                                    fontSize: 12,
+                                    color: '#475569',
+                                    backgroundColor: '#f8fafc',
+                                    padding: '6px 10px',
+                                    borderRadius: 999,
+                                  }}
+                                >
+                                  Sort {sub.sortOrder ?? '-'}
+                                </span>
+                              </div>
+                            </div>
+                            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                              <button
+                                className="btn btn-sm btn-primary"
+                                onClick={() => router.push(`/subcategories/${sub._id}/edit`)}
+                                style={{ flex: 1, minWidth: 100 }}
+                              >
+                                Edit
+                              </button>
+                              <button
+                                className="btn btn-sm btn-secondary"
+                                onClick={() => setDeleteConfirm(sub._id)}
+                                style={{ flex: 1, minWidth: 100 }}
+                              >
+                                Delete
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="card" style={{ padding: '40px 20px', textAlign: 'center' }}>
+                    <span style={{ fontSize: 48, display: 'block', marginBottom: 16 }}>📑</span>
+                    <div className="card-title" style={{ fontSize: 18, marginBottom: 8 }}>
+                      No Subcategories
+                    </div>
+                    <p style={{ color: 'var(--text-muted)', marginBottom: 20, fontSize: 14 }}>
+                      {selectedCategory
+                        ? 'No subcategories found for this category.'
+                        : 'Select a category to view its subcategories.'}
+                    </p>
+                    <button
+                      className="btn btn-primary"
+                      onClick={() => router.push('/subcategories/add')}
+                      style={{ margin: '0 auto' }}
+                    >
+                      ➕ Create First Subcategory
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
           </>
         )}
       </div>

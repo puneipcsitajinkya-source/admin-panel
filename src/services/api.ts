@@ -8,7 +8,7 @@ export const api = axios.create({
 });
 
 // Products
-export const getProducts = () => api.get('/products');
+export const getProducts = (params?: any) => api.get('/products', { params });
 export const getProduct = (id: string) => api.get(`/products/${id}`);
 export const createProduct = (data: object) => api.post('/products', data);
 export const updateProduct = (id: string, data: object) => api.patch(`/products/${id}`, data);
@@ -30,8 +30,8 @@ export const updateCategory = (id: string, data: { name?: string; icon?: string;
 export const deleteCategory = (id: string) => api.delete(`/categories/${id}`);
 // Subcategories
 export const getSubcategories = (categoryId?: string) => api.get('/subcategories' + (categoryId ? `?categoryId=${categoryId}` : ''));
-export const createSubcategory = (data: { parentCategoryId: string; name: string; icon?: string; sortOrder?: number; showOnApp?: boolean }) => api.post('/subcategories', data);
-export const updateSubcategory = (id: string, data: { name?: string; icon?: string; sortOrder?: number; showOnApp?: boolean }) => api.patch(`/subcategories/${id}`, data);
+export const createSubcategory = (data: { parentCategoryId: string; name: string; icon?: string; image?: string; sortOrder?: number; showOnApp?: boolean }) => api.post('/subcategories', data);
+export const updateSubcategory = (id: string, data: { name?: string; icon?: string; image?: string; sortOrder?: number; showOnApp?: boolean }) => api.patch(`/subcategories/${id}`, data);
 export const deleteSubcategory = (id: string) => api.delete(`/subcategories/${id}`);
 
 // Settings

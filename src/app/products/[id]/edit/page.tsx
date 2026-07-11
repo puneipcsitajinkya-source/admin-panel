@@ -17,7 +17,7 @@ export default function EditProductPage() {
     mrp: '',
     discount: '',
     category: '',
-    subcategory: '',
+    subcategory: '', // store subcategory _id
     image: '',
   });
   const [subcategories, setSubcategories] = useState<{ _id: string; name: string }[]>([]);
@@ -218,7 +218,7 @@ export default function EditProductPage() {
                   >
                     <option value="">All / None</option>
                     {subcategories.map((s) => (
-                      <option key={s._id} value={s.name}>{s.name}</option>
+                      <option key={s._id} value={s._id}>{s.name}</option>
                     ))}
                   </select>
                 </div>

@@ -17,6 +17,7 @@ export default function AddSubcategoryPage() {
     parentCategoryId: '',
     name: '',
     icon: '',
+    image: '',
     sortOrder: '',
     showOnApp: true,
   });
@@ -50,6 +51,7 @@ export default function AddSubcategoryPage() {
         parentCategoryId: form.parentCategoryId,
         name: form.name.trim(),
         icon: form.icon.trim() || undefined,
+        image: form.image.trim() || undefined,
         sortOrder: form.sortOrder ? Number(form.sortOrder) : undefined,
         showOnApp: form.showOnApp,
       });
@@ -117,6 +119,25 @@ export default function AddSubcategoryPage() {
                 <small style={{ color: 'var(--text-muted)', marginTop: 4, display: 'block' }}>
                   Leave empty to use text. Tip: Use emoji picker for better appearance.
                 </small>
+              </div>
+
+              <div className="form-group">
+                <label className="form-label">Image URL</label>
+                <input
+                  className="form-input"
+                  type="url"
+                  placeholder="https://example.com/image.png"
+                  value={form.image}
+                  onChange={(e) => setForm({ ...form, image: e.target.value })}
+                />
+                <small style={{ color: 'var(--text-muted)', marginTop: 4, display: 'block' }}>
+                  Optional image shown in mobile subcategory cards.
+                </small>
+                {form.image ? (
+                  <div style={{ marginTop: 10 }}>
+                    <img src={form.image} alt="preview" style={{ width: 100, height: 80, objectFit: 'cover', borderRadius: 12, border: '1px solid #e2e8f0' }} />
+                  </div>
+                ) : null}
               </div>
 
               <div className="form-group">

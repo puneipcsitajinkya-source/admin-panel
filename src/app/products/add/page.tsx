@@ -19,7 +19,7 @@ export default function AddProductPage() {
     description: '',
     price: '',
     category: '',
-    subcategory: '',
+    subcategory: '', // will store subcategory _id
     image: '',
   });
   const [loading, setLoading] = useState(false);
@@ -162,16 +162,16 @@ export default function AddProductPage() {
 
               <div className="form-group">
                 <label className="form-label">Subcategory (optional)</label>
-                <select
-                  className="form-input"
-                  value={form.subcategory}
-                  onChange={(e) => setForm({ ...form, subcategory: e.target.value })}
-                >
-                  <option value="">All / None</option>
-                  {subcategories.map((s) => (
-                    <option key={s._id} value={s.name}>{s.name}</option>
-                  ))}
-                </select>
+                      <select
+                        className="form-input"
+                        value={form.subcategory}
+                        onChange={(e) => setForm({ ...form, subcategory: e.target.value })}
+                      >
+                        <option value="">All / None</option>
+                        {subcategories.map((s) => (
+                          <option key={s._id} value={s._id}>{s.name}</option>
+                        ))}
+                      </select>
               </div>
 
               <div className="form-group">

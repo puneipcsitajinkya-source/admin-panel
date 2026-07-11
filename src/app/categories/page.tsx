@@ -16,6 +16,7 @@ export default function CategoriesPage() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null);
   const [form, setForm] = useState({ name: '', icon: '🏷️', image: '', sortOrder: 0, showOnApp: true });
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
 
@@ -45,6 +46,22 @@ export default function CategoriesPage() {
     }
   };
 
+  const resetForm = () => {
+    setForm({ name: '', icon: '🏷️', image: '', sortOrder: 0, showOnApp: true });
+    setEditingCategoryId(null);
+  };
+
+  const handleStartEdit = (category: Category) => {
+    setEditingCategoryId(category._id);
+    setForm({
+      name: category.name,
+      icon: category.icon || '🏷️',
+      image: category.image || '',
+      sortOrder: category.sortOrder || 0,
+      showOnApp: category.showOnApp,
+    });
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.name.trim()) {
@@ -53,12 +70,23 @@ export default function CategoriesPage() {
     }
     setSaving(true);
     try {
-      await createCategory({ name: form.name.trim(), icon: form.icon, image: form.image, sortOrder: Number(form.sortOrder), showOnApp: form.showOnApp });
-      setToast({ message: '✅ Category added successfully!', type: 'success' });
-      setForm({ name: '', icon: '🏷️', image: '', sortOrder: 0, showOnApp: true });
+      if (editingCategoryId) {
+        await updateCategory(editingCategoryId, {
+          name: form.name.trim(),
+          icon: form.icon,
+          image: form.image,
+          sortOrder: Number(form.sortOrder),
+          showOnApp: form.showOnApp,
+        });
+        setToast({ message: '✅ Category updated successfully!', type: 'success' });
+      } else {
+        await createCategory({ name: form.name.trim(), icon: form.icon, image: form.image, sortOrder: Number(form.sortOrder), showOnApp: form.showOnApp });
+        setToast({ message: '✅ Category added successfully!', type: 'success' });
+      }
+      resetForm();
       load();
     } catch (err: any) {
-      const errMsg = err?.response?.data?.message || 'Failed to create category';
+      const errMsg = err?.response?.data?.message || (editingCategoryId ? 'Failed to update category' : 'Failed to create category');
       setToast({ message: errMsg, type: 'error' });
     } finally {
       setSaving(false);
@@ -86,7 +114,7 @@ export default function CategoriesPage() {
         {/* Left Side: Create Category Form */}
         <div className="card">
           <div className="card-header">
-            <div className="card-title">➕ Add New Category</div>
+            <div className="card-title">{editingCategoryId ? '✏️ Edit Category' : '➕ Add New Category'}</div>
           </div>
           <div className="card-body">
             <form onSubmit={handleSubmit}>
@@ -160,9 +188,16 @@ export default function CategoriesPage() {
                 </label>
               </div>
 
-              <button type="submit" className="btn btn-primary" style={{ width: '100%', marginTop: 8 }} disabled={saving}>
-                {saving ? 'Adding...' : '✅ Save Category'}
-              </button>
+              <div style={{ display: 'flex', gap: 10, marginTop: 8 }}>
+                <button type="submit" className="btn btn-primary" style={{ flex: 1 }} disabled={saving}>
+                  {saving ? (editingCategoryId ? 'Updating...' : 'Adding...') : (editingCategoryId ? '✅ Update Category' : '✅ Save Category')}
+                </button>
+                {editingCategoryId ? (
+                  <button type="button" className="btn btn-secondary" onClick={resetForm}>
+                    Cancel
+                  </button>
+                ) : null}
+              </div>
             </form>
           </div>
         </div>
@@ -208,6 +243,13 @@ export default function CategoriesPage() {
                       </div>
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                      <button
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => handleStartEdit(c)}
+                        style={{ padding: '6px 12px' }}
+                      >
+                        ✏️ Edit
+                      </button>
                       <span
                         onClick={() => handleToggleShowOnApp(c._id, c.showOnApp)}
                         style={{
