@@ -19,6 +19,18 @@ export default function SettingsPage() {
     contactNumber: '9239321112',
     defaultLanguage: 'en',
     checkoutDisabled: false,
+    sliderImage1: 'https://images.unsplash.com/photo-1506617498300-38435a0950e8?w=800&q=80',
+    sliderImage2: 'https://images.unsplash.com/photo-1588964895597-cfccd6e2dbf9?w=800&q=80',
+    sliderImage3: 'https://images.unsplash.com/photo-1607349913338-fca6f7fc42d0?w=800&q=80',
+    sliderTitle1: 'Upto 50% Off Today',
+    sliderSubtitle1: 'Get amazing discounts on all premium groceries & daily essentials',
+    sliderBadge1: 'BEST OFFER',
+    sliderTitle2: 'Low Price Guaranteed',
+    sliderSubtitle2: 'Unbeatable prices on fresh vegetables, milk, bread & eggs',
+    sliderBadge2: 'LOWEST PRICE',
+    sliderTitle3: 'Mega Savings Week',
+    sliderSubtitle3: 'Save big on your monthly grocery list with super saver packs',
+    sliderBadge3: 'SUPER VALUE',
   });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -42,6 +54,18 @@ export default function SettingsPage() {
           contactNumber: res.data.contactNumber || '9239321112',
           defaultLanguage: res.data.defaultLanguage || 'en',
           checkoutDisabled: res.data.checkoutDisabled || false,
+          sliderImage1: res.data.sliderImage1 || 'https://images.unsplash.com/photo-1506617498300-38435a0950e8?w=800&q=80',
+          sliderImage2: res.data.sliderImage2 || 'https://images.unsplash.com/photo-1588964895597-cfccd6e2dbf9?w=800&q=80',
+          sliderImage3: res.data.sliderImage3 || 'https://images.unsplash.com/photo-1607349913338-fca6f7fc42d0?w=800&q=80',
+          sliderTitle1: res.data.sliderTitle1 || 'Upto 50% Off Today',
+          sliderSubtitle1: res.data.sliderSubtitle1 || 'Get amazing discounts on all premium groceries & daily essentials',
+          sliderBadge1: res.data.sliderBadge1 || 'BEST OFFER',
+          sliderTitle2: res.data.sliderTitle2 || 'Low Price Guaranteed',
+          sliderSubtitle2: res.data.sliderSubtitle2 || 'Unbeatable prices on fresh vegetables, milk, bread & eggs',
+          sliderBadge2: res.data.sliderBadge2 || 'LOWEST PRICE',
+          sliderTitle3: res.data.sliderTitle3 || 'Mega Savings Week',
+          sliderSubtitle3: res.data.sliderSubtitle3 || 'Save big on your monthly grocery list with super saver packs',
+          sliderBadge3: res.data.sliderBadge3 || 'SUPER VALUE',
         });
       })
       .catch((err) => {
@@ -312,6 +336,44 @@ export default function SettingsPage() {
                     <option value="hi">हिंदी (Hindi)</option>
                     <option value="mr">मराठी (Marathi)</option>
                   </select>
+                </div>
+              </div>
+            </div>
+
+            <div className="card" style={{ marginBottom: 24 }}>
+              <div className="card-header">
+                <div className="card-title">🎨 Hero Banner Settings</div>
+              </div>
+              <div className="card-body" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                <div className="form-group" style={{ margin: 0 }}>
+                  <label className="form-label">Hero Slider Image 1 URL</label>
+                  <input
+                    type="text"
+                    className="form-input"
+                    value={settings.sliderImage1}
+                    onChange={(e) => setSettings({ ...settings, sliderImage1: e.target.value })}
+                    required
+                  />
+                </div>
+                <div className="form-group" style={{ margin: 0 }}>
+                  <label className="form-label">Hero Slider Image 2 URL</label>
+                  <input
+                    type="text"
+                    className="form-input"
+                    value={settings.sliderImage2}
+                    onChange={(e) => setSettings({ ...settings, sliderImage2: e.target.value })}
+                    required
+                  />
+                </div>
+                <div className="form-group" style={{ margin: 0 }}>
+                  <label className="form-label">Hero Slider Image 3 URL</label>
+                  <input
+                    type="text"
+                    className="form-input"
+                    value={settings.sliderImage3}
+                    onChange={(e) => setSettings({ ...settings, sliderImage3: e.target.value })}
+                    required
+                  />
                 </div>
               </div>
             </div>

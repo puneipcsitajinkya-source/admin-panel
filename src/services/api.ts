@@ -38,4 +38,8 @@ export const deleteSubcategory = (id: string) => api.delete(`/subcategories/${id
 export const getSettings = () => api.get('/settings');
 export const updateSettings = (data: object) => api.put('/settings', data);
 
+// Feedback
+export const getFeedback = () => api.get('/feedback');
+export const deleteFeedback = (id: string) => api.delete(`/feedback/${id}`);
+
 
