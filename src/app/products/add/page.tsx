@@ -20,7 +20,7 @@ export default function AddProductPage() {
     price: '',
     category: '',
     subcategory: '', // will store subcategory _id
-    image: '',
+    images: [''],
   });
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
@@ -50,6 +50,7 @@ export default function AddProductPage() {
       return;
     }
     setLoading(true);
+    const filteredImages = form.images.filter((img) => img.trim() !== '');
     try {
       await createProduct({
         name: {
@@ -60,7 +61,8 @@ export default function AddProductPage() {
         price: Number(form.price),
         category: form.category,
         subcategory: form.subcategory || undefined,
-        image: form.image || undefined,
+        image: filteredImages[0] || undefined,
+        images: filteredImages,
       });
       setToast({ message: 'Product added successfully!', type: 'success' });
       setTimeout(() => router.push('/products'), 1000);
@@ -175,24 +177,64 @@ export default function AddProductPage() {
               </div>
 
               <div className="form-group">
-                <label className="form-label">Image URL</label>
-                <input
-                  className="form-input"
-                  type="url"
-                  placeholder="https://images.unsplash.com/photo-..."
-                  value={form.image}
-                  onChange={(e) => setForm({ ...form, image: e.target.value })}
-                />
-                {form.image && (
-                  <div style={{ marginTop: 12, borderRadius: 10, overflow: 'hidden', border: '1px solid var(--border)' }}>
-                    <img
-                      src={form.image}
-                      alt="preview"
-                      style={{ width: '100%', maxHeight: 200, objectFit: 'cover', display: 'block' }}
-                      onError={(e) => (e.currentTarget.style.display = 'none')}
+                <label className="form-label">Product Images</label>
+                {form.images.map((imgUrl, index) => (
+                  <div key={index} style={{ display: 'flex', gap: 10, marginBottom: 10, alignItems: 'center' }}>
+                    <input
+                      className="form-input"
+                      type="url"
+                      placeholder={`Image URL ${index + 1}`}
+                      value={imgUrl}
+                      onChange={(e) => {
+                        const newImages = [...form.images];
+                        newImages[index] = e.target.value;
+                        setForm({ ...form, images: newImages });
+                      }}
                     />
+                    {form.images.length > 1 && (
+                      <button
+                        type="button"
+                        className="btn btn-danger"
+                        style={{ padding: '10px 14px' }}
+                        onClick={() => {
+                          const newImages = form.images.filter((_, idx) => idx !== index);
+                          setForm({ ...form, images: newImages });
+                        }}
+                      >
+                        🗑️
+                      </button>
+                    )}
                   </div>
-                )}
+                ))}
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  style={{ alignSelf: 'flex-start', marginTop: 4 }}
+                  onClick={() => setForm({ ...form, images: [...form.images, ''] })}
+                >
+                  ➕ Add Another Image URL
+                </button>
+                
+                {/* Previews */}
+                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 15 }}>
+                  {form.images.map((imgUrl, index) => {
+                    if (!imgUrl) return null;
+                    return (
+                      <div key={index} style={{ position: 'relative', width: 90, height: 90, borderRadius: 8, overflow: 'hidden', border: '1px solid var(--border)' }}>
+                        <img
+                          src={imgUrl}
+                          alt={`preview-${index}`}
+                          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                          onError={(e) => (e.currentTarget.style.display = 'none')}
+                        />
+                        <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, background: 'rgba(0,0,0,0.6)', color: '#fff', fontSize: 10, textAlign: 'center', padding: '2px 0' }}>
+                          {index === 0 ? 'Main' : `#${index + 1}`}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+                
                 <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 6 }}>
                   💡 Paste any public image URL. Try{' '}
                   <a href="https://unsplash.com" target="_blank" rel="noreferrer" style={{ color: 'var(--accent)' }}>

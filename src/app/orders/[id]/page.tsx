@@ -26,6 +26,7 @@ const STATUS_OPTIONS = [
   { value: 'out_for_delivery', label: '🚴 Out for Delivery' },
   { value: 'delivered', label: '📦 Delivered' },
   { value: 'closed', label: '🔒 Closed' },
+  { value: 'cancelled', label: '❌ Cancelled' },
 ];
 
 export default function OrderDetailPage() {

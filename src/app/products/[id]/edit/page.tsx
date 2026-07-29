@@ -18,7 +18,7 @@ export default function EditProductPage() {
     discount: '',
     category: '',
     subcategory: '', // store subcategory _id
-    image: '',
+    images: [''],
   });
   const [subcategories, setSubcategories] = useState<{ _id: string; name: string }[]>([]);
   const [selectedCategoryId, setSelectedCategoryId] = useState('');
@@ -33,6 +33,7 @@ export default function EditProductPage() {
         const p = prodRes.data;
         setCategories(catRes.data);
         const selectedCategory = catRes.data.find((c: any) => c.name === (p.category || catRes.data[0]?.name)) || catRes.data[0];
+        const imagesList = p.images && p.images.length > 0 ? p.images : (p.image ? [p.image] : ['']);
         setForm({
           nameEn: p.name?.en || '',
           nameMr: p.name?.mr || '',
@@ -42,7 +43,7 @@ export default function EditProductPage() {
           discount: p.discount != null ? String(p.discount) : '',
           category: selectedCategory?.name || '',
           subcategory: p.subcategory || '',
-          image: p.image || '',
+          images: imagesList,
         });
         if (selectedCategory?._id) {
           setSelectedCategoryId(selectedCategory._id);
@@ -60,6 +61,7 @@ export default function EditProductPage() {
     e.preventDefault();
     setLoading(true);
     try {
+      const filteredImages = form.images.filter((img) => img.trim() !== '');
       await updateProduct(id, {
         name: {
           en: form.nameEn,
@@ -71,7 +73,8 @@ export default function EditProductPage() {
         discount: Number(form.discount),
         category: form.category,
         subcategory: form.subcategory || undefined,
-        image: form.image || undefined,
+        image: filteredImages[0] || undefined,
+        images: filteredImages,
       });
       setToast({ message: 'Product updated!', type: 'success' });
       setTimeout(() => router.push('/products'), 1000);
@@ -224,26 +227,66 @@ export default function EditProductPage() {
                 </div>
 
                 <div className="form-group">
-                  <label className="form-label">Image URL</label>
-                  <input
-                    className="form-input"
-                    type="url"
-                    placeholder="https://images.unsplash.com/photo-..."
-                    value={form.image}
-                    onChange={(e) => setForm({ ...form, image: e.target.value })}
-                  />
-                  {form.image && (
-                    <div style={{ marginTop: 12, borderRadius: 10, overflow: 'hidden', border: '1px solid var(--border)' }}>
-                      <img
-                        src={form.image}
-                        alt="preview"
-                        style={{ width: '100%', maxHeight: 200, objectFit: 'cover', display: 'block' }}
-                        onError={(e) => (e.currentTarget.style.display = 'none')}
+                  <label className="form-label">Product Images</label>
+                  {form.images.map((imgUrl, index) => (
+                    <div key={index} style={{ display: 'flex', gap: 10, marginBottom: 10, alignItems: 'center' }}>
+                      <input
+                        className="form-input"
+                        type="url"
+                        placeholder={`Image URL ${index + 1}`}
+                        value={imgUrl}
+                        onChange={(e) => {
+                          const newImages = [...form.images];
+                          newImages[index] = e.target.value;
+                          setForm({ ...form, images: newImages });
+                        }}
                       />
+                      {form.images.length > 1 && (
+                        <button
+                          type="button"
+                          className="btn btn-danger"
+                          style={{ padding: '10px 14px' }}
+                          onClick={() => {
+                            const newImages = form.images.filter((_, idx) => idx !== index);
+                            setForm({ ...form, images: newImages });
+                          }}
+                        >
+                          🗑️
+                        </button>
+                      )}
                     </div>
-                  )}
+                  ))}
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    style={{ alignSelf: 'flex-start', marginTop: 4 }}
+                    onClick={() => setForm({ ...form, images: [...form.images, ''] })}
+                  >
+                    ➕ Add Another Image URL
+                  </button>
+                  
+                  {/* Previews */}
+                  <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 15 }}>
+                    {form.images.map((imgUrl, index) => {
+                      if (!imgUrl) return null;
+                      return (
+                        <div key={index} style={{ position: 'relative', width: 90, height: 90, borderRadius: 8, overflow: 'hidden', border: '1px solid var(--border)' }}>
+                          <img
+                            src={imgUrl}
+                            alt={`preview-${index}`}
+                            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                            onError={(e) => (e.currentTarget.style.display = 'none')}
+                          />
+                          <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, background: 'rgba(0,0,0,0.6)', color: '#fff', fontSize: 10, textAlign: 'center', padding: '2px 0' }}>
+                            {index === 0 ? 'Main' : `#${index + 1}`}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  
                   <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 6 }}>
-                    💡 Paste any public image URL to update the product image.
+                    💡 Paste any public image URL to update the product images.
                   </div>
                 </div>
 

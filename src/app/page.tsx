@@ -52,6 +52,8 @@ export default function DashboardPage() {
     confirmed: 'Confirmed',
     out_for_delivery: 'Out for Delivery',
     delivered: 'Delivered',
+    closed: 'Closed',
+    cancelled: 'Cancelled',
   };
 
   return (

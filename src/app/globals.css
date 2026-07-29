@@ -427,6 +427,12 @@ tr:hover td {
   border: 1px solid rgba(239, 68, 68, 0.25);
 }
 
+.badge-cancelled {
+  background: rgba(239, 68, 68, 0.12);
+  color: #dc2626;
+  border: 1px solid rgba(239, 68, 68, 0.25);
+}
+
 /* Form */
 .form-group {
   display: flex;
