@@ -18,6 +18,11 @@ export default function AddProductPage() {
     nameMr: '',
     description: '',
     price: '',
+    mrp: '',
+    discount: '',
+    unit: '1 pc',
+    brand: '',
+    inStock: true,
     category: '',
     subcategory: '', // will store subcategory _id
     images: [''],
@@ -59,10 +64,15 @@ export default function AddProductPage() {
         },
         description: form.description,
         price: Number(form.price),
+        mrp: Number(form.mrp),
+        discount: Number(form.discount),
         category: form.category,
         subcategory: form.subcategory || undefined,
         image: filteredImages[0] || undefined,
         images: filteredImages,
+        unit: form.unit,
+        brand: form.brand,
+        inStock: form.inStock,
       });
       setToast({ message: 'Product added successfully!', type: 'success' });
       setTimeout(() => router.push('/products'), 1000);
@@ -119,18 +129,79 @@ export default function AddProductPage() {
                 />
               </div>
 
-              <div className="form-group">
-                <label className="form-label">Price (₹) *</label>
-                <input
-                  className="form-input"
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  placeholder="e.g. 40"
-                  value={form.price}
-                  onChange={(e) => setForm({ ...form, price: e.target.value })}
-                  required
-                />
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
+                <div className="form-group" style={{ margin: 0 }}>
+                  <label className="form-label">Price (₹) *</label>
+                  <input
+                    className="form-input"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    placeholder="e.g. 40"
+                    value={form.price}
+                    onChange={(e) => setForm({ ...form, price: e.target.value })}
+                    required
+                  />
+                </div>
+                <div className="form-group" style={{ margin: 0 }}>
+                  <label className="form-label">MRP (₹)</label>
+                  <input
+                    className="form-input"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    placeholder="e.g. 50"
+                    value={form.mrp}
+                    onChange={(e) => setForm({ ...form, mrp: e.target.value })}
+                  />
+                </div>
+                <div className="form-group" style={{ margin: 0 }}>
+                  <label className="form-label">Discount (%)</label>
+                  <input
+                    className="form-input"
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="0.01"
+                    placeholder="e.g. 10"
+                    value={form.discount}
+                    onChange={(e) => setForm({ ...form, discount: e.target.value })}
+                  />
+                </div>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginTop: 12 }}>
+                <div className="form-group" style={{ margin: 0 }}>
+                  <label className="form-label">Unit</label>
+                  <input
+                    className="form-input"
+                    placeholder="e.g. 1 kg"
+                    value={form.unit}
+                    onChange={(e) => setForm({ ...form, unit: e.target.value })}
+                  />
+                </div>
+                <div className="form-group" style={{ margin: 0 }}>
+                  <label className="form-label">Brand</label>
+                  <input
+                    className="form-input"
+                    placeholder="e.g. Amul"
+                    value={form.brand}
+                    onChange={(e) => setForm({ ...form, brand: e.target.value })}
+                  />
+                </div>
+              </div>
+
+              <div className="form-group" style={{ marginTop: 12 }}>
+                <label className="form-label">In Stock?</label>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '6px 0' }}>
+                  <input
+                    type="checkbox"
+                    checked={form.inStock}
+                    onChange={(e) => setForm({ ...form, inStock: e.target.checked })}
+                    style={{ width: '18px', height: '18px', cursor: 'pointer' }}
+                  />
+                  <span style={{ fontSize: '14px', color: 'var(--text-primary)' }}>Yes, item is in stock</span>
+                </div>
               </div>
 
               <div className="form-group">

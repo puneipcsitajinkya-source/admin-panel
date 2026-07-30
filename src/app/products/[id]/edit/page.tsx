@@ -19,6 +19,9 @@ export default function EditProductPage() {
     category: '',
     subcategory: '', // store subcategory _id
     images: [''],
+    unit: '1 pc',
+    brand: '',
+    inStock: true,
   });
   const [subcategories, setSubcategories] = useState<{ _id: string; name: string }[]>([]);
   const [selectedCategoryId, setSelectedCategoryId] = useState('');
@@ -44,6 +47,9 @@ export default function EditProductPage() {
           category: selectedCategory?.name || '',
           subcategory: p.subcategory || '',
           images: imagesList,
+          unit: p.unit || '1 pc',
+          brand: p.brand || '',
+          inStock: p.inStock !== undefined ? p.inStock : true,
         });
         if (selectedCategory?._id) {
           setSelectedCategoryId(selectedCategory._id);
@@ -75,6 +81,9 @@ export default function EditProductPage() {
         subcategory: form.subcategory || undefined,
         image: filteredImages[0] || undefined,
         images: filteredImages,
+        unit: form.unit,
+        brand: form.brand,
+        inStock: form.inStock,
       });
       setToast({ message: 'Product updated!', type: 'success' });
       setTimeout(() => router.push('/products'), 1000);
@@ -144,40 +153,76 @@ export default function EditProductPage() {
                   />
                 </div>
 
-                <div className="form-group">
-                  <label className="form-label">Price (₹) *</label>
-                  <input
-                    className="form-input"
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={form.price}
-                    onChange={(e) => setForm({ ...form, price: e.target.value })}
-                    required
-                  />
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
+                  <div className="form-group" style={{ margin: 0 }}>
+                    <label className="form-label">Price (₹) *</label>
+                    <input
+                      className="form-input"
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={form.price}
+                      onChange={(e) => setForm({ ...form, price: e.target.value })}
+                      required
+                    />
+                  </div>
+                  <div className="form-group" style={{ margin: 0 }}>
+                    <label className="form-label">MRP (₹)</label>
+                    <input
+                      className="form-input"
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={form.mrp}
+                      onChange={(e) => setForm({ ...form, mrp: e.target.value })}
+                    />
+                  </div>
+                  <div className="form-group" style={{ margin: 0 }}>
+                    <label className="form-label">Discount (%)</label>
+                    <input
+                      className="form-input"
+                      type="number"
+                      min="0"
+                      max="100"
+                      step="0.01"
+                      value={form.discount}
+                      onChange={(e) => setForm({ ...form, discount: e.target.value })}
+                    />
+                  </div>
                 </div>
-                <div className="form-group">
-                  <label className="form-label">MRP (₹)</label>
-                  <input
-                    className="form-input"
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={form.mrp}
-                    onChange={(e) => setForm({ ...form, mrp: e.target.value })}
-                  />
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginTop: 12 }}>
+                  <div className="form-group" style={{ margin: 0 }}>
+                    <label className="form-label">Unit</label>
+                    <input
+                      className="form-input"
+                      placeholder="e.g. 1 kg"
+                      value={form.unit}
+                      onChange={(e) => setForm({ ...form, unit: e.target.value })}
+                    />
+                  </div>
+                  <div className="form-group" style={{ margin: 0 }}>
+                    <label className="form-label">Brand</label>
+                    <input
+                      className="form-input"
+                      placeholder="e.g. Amul"
+                      value={form.brand}
+                      onChange={(e) => setForm({ ...form, brand: e.target.value })}
+                    />
+                  </div>
                 </div>
-                <div className="form-group">
-                  <label className="form-label">Discount (%)</label>
-                  <input
-                    className="form-input"
-                    type="number"
-                    min="0"
-                    max="100"
-                    step="0.01"
-                    value={form.discount}
-                    onChange={(e) => setForm({ ...form, discount: e.target.value })}
-                  />
+
+                <div className="form-group" style={{ marginTop: 12 }}>
+                  <label className="form-label">In Stock?</label>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '6px 0' }}>
+                    <input
+                      type="checkbox"
+                      checked={form.inStock}
+                      onChange={(e) => setForm({ ...form, inStock: e.target.checked })}
+                      style={{ width: '18px', height: '18px', cursor: 'pointer' }}
+                    />
+                    <span style={{ fontSize: '14px', color: 'var(--text-primary)' }}>Yes, item is in stock</span>
+                  </div>
                 </div>
                 <div className="form-group">
                   <label className="form-label">Category</label>
