@@ -24,14 +24,14 @@ export const getOrderStats = () => api.get('/orders/stats');
 
 // Categories
 export const getCategories = () => api.get('/categories');
-export const createCategory = (data: { name: string; icon?: string; showOnApp?: boolean; image?: string; sortOrder?: number }) => api.post('/categories', data);
-export const updateCategory = (id: string, data: { name?: string; icon?: string; showOnApp?: boolean; image?: string; sortOrder?: number }) =>
+export const createCategory = (data: { name: string; icon?: string; showOnApp?: boolean; image?: string; images?: string[]; sortOrder?: number }) => api.post('/categories', data);
+export const updateCategory = (id: string, data: { name?: string; icon?: string; showOnApp?: boolean; image?: string; images?: string[]; sortOrder?: number }) =>
   api.patch(`/categories/${id}`, data);
 export const deleteCategory = (id: string) => api.delete(`/categories/${id}`);
 // Subcategories
 export const getSubcategories = (categoryId?: string) => api.get('/subcategories' + (categoryId ? `?categoryId=${categoryId}` : ''));
-export const createSubcategory = (data: { parentCategoryId: string; name: string; icon?: string; image?: string; sortOrder?: number; showOnApp?: boolean }) => api.post('/subcategories', data);
-export const updateSubcategory = (id: string, data: { name?: string; icon?: string; image?: string; sortOrder?: number; showOnApp?: boolean }) => api.patch(`/subcategories/${id}`, data);
+export const createSubcategory = (data: { parentCategoryId: string; name: string; icon?: string; image?: string; images?: string[]; sortOrder?: number; showOnApp?: boolean }) => api.post('/subcategories', data);
+export const updateSubcategory = (id: string, data: { name?: string; icon?: string; image?: string; images?: string[]; sortOrder?: number; showOnApp?: boolean }) => api.patch(`/subcategories/${id}`, data);
 export const deleteSubcategory = (id: string) => api.delete(`/subcategories/${id}`);
 
 // Settings

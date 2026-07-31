@@ -10,6 +10,7 @@ interface Subcategory {
   parentCategoryId: string;
   icon?: string;
   image?: string;
+  images?: string[];
   sortOrder?: number;
   showOnApp?: boolean;
 }

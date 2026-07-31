@@ -16,6 +16,7 @@ interface Subcategory {
   parentCategoryId: string;
   icon?: string;
   image?: string;
+  images?: string[];
   sortOrder?: number;
   showOnApp?: boolean;
 }
@@ -25,11 +26,20 @@ export default function EditSubcategoryPage() {
   const params = useParams();
   const id = params.id as string;
   const [categories, setCategories] = useState<Category[]>([]);
-  const [form, setForm] = useState({
+  const [form, setForm] = useState<{
+    parentCategoryId: string;
+    name: string;
+    icon: string;
+    image: string;
+    images: string[];
+    sortOrder: string;
+    showOnApp: boolean;
+  }>({
     parentCategoryId: '',
     name: '',
     icon: '',
     image: '',
+    images: [''],
     sortOrder: '',
     showOnApp: true,
   });
@@ -53,11 +63,14 @@ export default function EditSubcategoryPage() {
           ? subcategory.parentCategoryId
           : subcategory?.parentCategoryId?._id || '';
 
+        const imagesList = subcategory.images && subcategory.images.length > 0 ? subcategory.images : (subcategory.image ? [subcategory.image] : ['']);
+
         setForm({
           parentCategoryId,
           name: subcategory.name,
           icon: subcategory.icon || '',
           image: subcategory.image || '',
+          images: imagesList,
           sortOrder: subcategory.sortOrder ? String(subcategory.sortOrder) : '',
           showOnApp: subcategory.showOnApp ?? true,
         });
@@ -78,6 +91,7 @@ export default function EditSubcategoryPage() {
       return;
     }
 
+    const filteredImages = form.images.filter((img) => img.trim() !== '');
     setLoading(true);
     try {
       const response = await fetch(`${API_BASE}/subcategories/${id}`, {
@@ -87,7 +101,8 @@ export default function EditSubcategoryPage() {
           parentCategoryId: form.parentCategoryId,
           name: form.name.trim(),
           icon: form.icon.trim() || undefined,
-          image: form.image.trim() || undefined,
+          image: filteredImages[0] || undefined,
+          images: filteredImages,
           sortOrder: form.sortOrder ? Number(form.sortOrder) : undefined,
           showOnApp: form.showOnApp,
         }),
@@ -176,22 +191,67 @@ export default function EditSubcategoryPage() {
                 </div>
 
                 <div className="form-group">
-                  <label className="form-label">Image URL</label>
-                  <input
-                    className="form-input"
-                    type="url"
-                    placeholder="https://example.com/image.png"
-                    value={form.image}
-                    onChange={(e) => setForm({ ...form, image: e.target.value })}
-                  />
-                  <small style={{ color: 'var(--text-muted)', marginTop: 4, display: 'block' }}>
-                    Optional image shown in mobile subcategory cards.
-                  </small>
-                  {form.image ? (
-                    <div style={{ marginTop: 10 }}>
-                      <img src={form.image} alt="preview" style={{ width: 100, height: 80, objectFit: 'cover', borderRadius: 12, border: '1px solid #e2e8f0' }} />
+                  <label className="form-label">Subcategory Images</label>
+                  {form.images.map((imgUrl, index) => (
+                    <div key={index} style={{ display: 'flex', gap: 10, marginBottom: 10, alignItems: 'center' }}>
+                      <input
+                        className="form-input"
+                        type="url"
+                        placeholder={`Image URL ${index + 1}`}
+                        value={imgUrl}
+                        onChange={(e) => {
+                          const newImages = [...form.images];
+                          newImages[index] = e.target.value;
+                          setForm({ ...form, images: newImages });
+                        }}
+                      />
+                      {form.images.length > 1 && (
+                        <button
+                          type="button"
+                          className="btn btn-danger"
+                          style={{ padding: '10px 14px' }}
+                          onClick={() => {
+                            const newImages = form.images.filter((_, idx) => idx !== index);
+                            setForm({ ...form, images: newImages });
+                          }}
+                        >
+                          🗑️
+                        </button>
+                      )}
                     </div>
-                  ) : null}
+                  ))}
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    style={{ alignSelf: 'flex-start', marginTop: 4, display: 'block' }}
+                    onClick={() => setForm({ ...form, images: [...form.images, ''] })}
+                  >
+                    ➕ Add Another Image URL
+                  </button>
+                  
+                  {/* Previews */}
+                  <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 15 }}>
+                    {form.images.map((imgUrl, index) => {
+                      if (!imgUrl) return null;
+                      return (
+                        <div key={index} style={{ position: 'relative', width: 90, height: 90, borderRadius: 8, overflow: 'hidden', border: '1px solid var(--border)' }}>
+                          <img
+                            src={imgUrl}
+                            alt={`preview-${index}`}
+                            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                            onError={(e) => (e.currentTarget.style.display = 'none')}
+                          />
+                          <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, background: 'rgba(0,0,0,0.6)', color: '#fff', fontSize: 10, textAlign: 'center', padding: '2px 0' }}>
+                            {index === 0 ? 'Main' : `#${index + 1}`}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  
+                  <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 6 }}>
+                    💡 Paste any public image URL (e.g. from Unsplash).
+                  </div>
                 </div>
 
                 <div className="form-group">

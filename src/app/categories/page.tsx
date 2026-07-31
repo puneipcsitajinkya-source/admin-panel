@@ -8,6 +8,7 @@ interface Category {
   name: string;
   icon: string;
   image: string;
+  images: string[];
   sortOrder: number;
   showOnApp: boolean;
 }
@@ -17,7 +18,14 @@ export default function CategoriesPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null);
-  const [form, setForm] = useState({ name: '', icon: '🏷️', image: '', sortOrder: 0, showOnApp: true });
+  const [form, setForm] = useState<{
+    name: string;
+    icon: string;
+    image: string;
+    images: string[];
+    sortOrder: number;
+    showOnApp: boolean;
+  }>({ name: '', icon: '🏷️', image: '', images: [''], sortOrder: 0, showOnApp: true });
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
 
   const load = () => {
@@ -47,16 +55,18 @@ export default function CategoriesPage() {
   };
 
   const resetForm = () => {
-    setForm({ name: '', icon: '🏷️', image: '', sortOrder: 0, showOnApp: true });
+    setForm({ name: '', icon: '🏷️', image: '', images: [''], sortOrder: 0, showOnApp: true });
     setEditingCategoryId(null);
   };
 
   const handleStartEdit = (category: Category) => {
     setEditingCategoryId(category._id);
+    const imagesList = category.images && category.images.length > 0 ? category.images : (category.image ? [category.image] : ['']);
     setForm({
       name: category.name,
       icon: category.icon || '🏷️',
       image: category.image || '',
+      images: imagesList,
       sortOrder: category.sortOrder || 0,
       showOnApp: category.showOnApp,
     });
@@ -68,19 +78,28 @@ export default function CategoriesPage() {
       setToast({ message: 'Category name is required', type: 'error' });
       return;
     }
+    const filteredImages = form.images.filter((img) => img.trim() !== '');
     setSaving(true);
     try {
       if (editingCategoryId) {
         await updateCategory(editingCategoryId, {
           name: form.name.trim(),
           icon: form.icon,
-          image: form.image,
+          image: filteredImages[0] || '',
+          images: filteredImages,
           sortOrder: Number(form.sortOrder),
           showOnApp: form.showOnApp,
         });
         setToast({ message: '✅ Category updated successfully!', type: 'success' });
       } else {
-        await createCategory({ name: form.name.trim(), icon: form.icon, image: form.image, sortOrder: Number(form.sortOrder), showOnApp: form.showOnApp });
+        await createCategory({
+          name: form.name.trim(),
+          icon: form.icon,
+          image: filteredImages[0] || '',
+          images: filteredImages,
+          sortOrder: Number(form.sortOrder),
+          showOnApp: form.showOnApp
+        });
         setToast({ message: '✅ Category added successfully!', type: 'success' });
       }
       resetForm();
@@ -152,26 +171,66 @@ export default function CategoriesPage() {
               </div>
 
               <div className="form-group">
-                <label className="form-label">🖼️ Category Image URL</label>
-                <input
-                  className="form-input"
-                  type="url"
-                  placeholder="https://images.unsplash.com/photo-..."
-                  value={form.image}
-                  onChange={(e) => setForm({ ...form, image: e.target.value })}
-                />
-                {form.image && (
-                  <div style={{ marginTop: 10, borderRadius: 8, overflow: 'hidden', border: '1px solid var(--border)', height: 100 }}>
-                    <img
-                      src={form.image}
-                      alt="preview"
-                      style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-                      onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                <label className="form-label">Category Images</label>
+                {form.images.map((imgUrl, index) => (
+                  <div key={index} style={{ display: 'flex', gap: 10, marginBottom: 10, alignItems: 'center' }}>
+                    <input
+                      className="form-input"
+                      type="url"
+                      placeholder={`Image URL ${index + 1}`}
+                      value={imgUrl}
+                      onChange={(e) => {
+                        const newImages = [...form.images];
+                        newImages[index] = e.target.value;
+                        setForm({ ...form, images: newImages });
+                      }}
                     />
+                    {form.images.length > 1 && (
+                      <button
+                        type="button"
+                        className="btn btn-danger"
+                        style={{ padding: '10px 14px' }}
+                        onClick={() => {
+                          const newImages = form.images.filter((_, idx) => idx !== index);
+                          setForm({ ...form, images: newImages });
+                        }}
+                      >
+                        🗑️
+                      </button>
+                    )}
                   </div>
-                )}
+                ))}
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  style={{ alignSelf: 'flex-start', marginTop: 4, display: 'block' }}
+                  onClick={() => setForm({ ...form, images: [...form.images, ''] })}
+                >
+                  ➕ Add Another Image URL
+                </button>
+                
+                {/* Previews */}
+                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 15 }}>
+                  {form.images.map((imgUrl, index) => {
+                    if (!imgUrl) return null;
+                    return (
+                      <div key={index} style={{ position: 'relative', width: 90, height: 90, borderRadius: 8, overflow: 'hidden', border: '1px solid var(--border)' }}>
+                        <img
+                          src={imgUrl}
+                          alt={`preview-${index}`}
+                          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                          onError={(e) => (e.currentTarget.style.display = 'none')}
+                        />
+                        <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, background: 'rgba(0,0,0,0.6)', color: '#fff', fontSize: 10, textAlign: 'center', padding: '2px 0' }}>
+                          {index === 0 ? 'Main' : `#${index + 1}`}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+                
                 <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 6 }}>
-                  💡 Paste any public image URL (e.g., from Unsplash)
+                  💡 Paste any public image URL (e.g. from Unsplash).
                 </div>
               </div>
 

@@ -3,6 +3,15 @@ import { useEffect, useState } from 'react';
 import { getSettings, updateSettings } from '@/services/api';
 import Toast from '@/components/Toast';
 
+interface Banner {
+  title?: string;
+  subtitle?: string;
+  badge?: string;
+  image: string;
+  link?: string;
+  backgroundColor?: string;
+}
+
 export default function SettingsPage() {
   const [settings, setSettings] = useState({
     storeName: 'Blinkit Clone',
@@ -31,6 +40,7 @@ export default function SettingsPage() {
     sliderTitle3: 'Mega Savings Week',
     sliderSubtitle3: 'Save big on your monthly grocery list with super saver packs',
     sliderBadge3: 'SUPER VALUE',
+    banners: [] as Banner[],
   });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -66,6 +76,7 @@ export default function SettingsPage() {
           sliderTitle3: res.data.sliderTitle3 || 'Mega Savings Week',
           sliderSubtitle3: res.data.sliderSubtitle3 || 'Save big on your monthly grocery list with super saver packs',
           sliderBadge3: res.data.sliderBadge3 || 'SUPER VALUE',
+          banners: res.data.banners || [],
         });
       })
       .catch((err) => {
@@ -341,40 +352,179 @@ export default function SettingsPage() {
             </div>
 
             <div className="card" style={{ marginBottom: 24 }}>
-              <div className="card-header">
-                <div className="card-title">🎨 Hero Banner Settings</div>
+              <div className="card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div className="card-title">🎨 Manage Hero Banners</div>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  style={{ padding: '6px 12px', fontSize: 13, backgroundColor: 'var(--accent)', color: '#fff', border: 'none', borderRadius: '4px', cursor: 'pointer' }}
+                  onClick={() => {
+                    const newBanner: Banner = {
+                      title: 'New Offer Title',
+                      subtitle: 'Description of the new offer',
+                      badge: 'OFFER',
+                      image: 'https://images.unsplash.com/photo-1542838132-92c53300491e?w=600&q=80',
+                      link: '',
+                      backgroundColor: '#a21caf',
+                    };
+                    setSettings(prev => ({ ...prev, banners: [...(prev.banners || []), newBanner] }));
+                  }}
+                >
+                  ➕ Add Banner
+                </button>
               </div>
-              <div className="card-body" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                <div className="form-group" style={{ margin: 0 }}>
-                  <label className="form-label">Hero Slider Image 1 URL</label>
-                  <input
-                    type="text"
-                    className="form-input"
-                    value={settings.sliderImage1}
-                    onChange={(e) => setSettings({ ...settings, sliderImage1: e.target.value })}
-                    required
-                  />
-                </div>
-                <div className="form-group" style={{ margin: 0 }}>
-                  <label className="form-label">Hero Slider Image 2 URL</label>
-                  <input
-                    type="text"
-                    className="form-input"
-                    value={settings.sliderImage2}
-                    onChange={(e) => setSettings({ ...settings, sliderImage2: e.target.value })}
-                    required
-                  />
-                </div>
-                <div className="form-group" style={{ margin: 0 }}>
-                  <label className="form-label">Hero Slider Image 3 URL</label>
-                  <input
-                    type="text"
-                    className="form-input"
-                    value={settings.sliderImage3}
-                    onChange={(e) => setSettings({ ...settings, sliderImage3: e.target.value })}
-                    required
-                  />
-                </div>
+              <div className="card-body" style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+                {(!settings.banners || settings.banners.length === 0) ? (
+                  <div style={{ color: 'var(--text-muted)', fontSize: 14, textAlign: 'center', padding: '20px 0' }}>
+                    No banners configured. Click "Add Banner" to start.
+                  </div>
+                ) : (
+                  settings.banners.map((banner, index) => (
+                    <div
+                      key={index}
+                      style={{
+                        padding: 16,
+                        border: '1px solid var(--border)',
+                        borderRadius: 8,
+                        backgroundColor: 'var(--bg-hover)',
+                        position: 'relative',
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12 }}>
+                        <span style={{ fontWeight: 600, fontSize: 14, color: 'var(--accent)' }}>Banner #{index + 1}</span>
+                        <button
+                          type="button"
+                          style={{
+                            backgroundColor: 'transparent',
+                            border: 'none',
+                            color: '#ef4444',
+                            cursor: 'pointer',
+                            fontSize: 13,
+                            fontWeight: 600,
+                          }}
+                          onClick={() => {
+                            const updated = [...(settings.banners || [])];
+                            updated.splice(index, 1);
+                            setSettings(prev => ({ ...prev, banners: updated }));
+                          }}
+                        >
+                          🗑️ Remove
+                        </button>
+                      </div>
+
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
+                        <div className="form-group" style={{ margin: 0 }}>
+                          <label className="form-label" style={{ fontSize: 12 }}>Badge Text</label>
+                          <input
+                            type="text"
+                            className="form-input"
+                            value={banner.badge || ''}
+                            onChange={(e) => {
+                              const updated = [...(settings.banners || [])];
+                              updated[index] = { ...updated[index], badge: e.target.value };
+                              setSettings(prev => ({ ...prev, banners: updated }));
+                            }}
+                          />
+                        </div>
+                        <div className="form-group" style={{ margin: 0 }}>
+                          <label className="form-label" style={{ fontSize: 12 }}>Background Color (Hex)</label>
+                          <input
+                            type="text"
+                            className="form-input"
+                            placeholder="e.g. #a21caf"
+                            value={banner.backgroundColor || ''}
+                            onChange={(e) => {
+                              const updated = [...(settings.banners || [])];
+                              updated[index] = { ...updated[index], backgroundColor: e.target.value };
+                              setSettings(prev => ({ ...prev, banners: updated }));
+                            }}
+                          />
+                        </div>
+                      </div>
+
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
+                        <div className="form-group" style={{ margin: 0 }}>
+                          <label className="form-label" style={{ fontSize: 12 }}>Title</label>
+                          <input
+                            type="text"
+                            className="form-input"
+                            value={banner.title || ''}
+                            onChange={(e) => {
+                              const updated = [...(settings.banners || [])];
+                              updated[index] = { ...updated[index], title: e.target.value };
+                              setSettings(prev => ({ ...prev, banners: updated }));
+                            }}
+                          />
+                        </div>
+                        <div className="form-group" style={{ margin: 0 }}>
+                          <label className="form-label" style={{ fontSize: 12 }}>Subtitle</label>
+                          <input
+                            type="text"
+                            className="form-input"
+                            value={banner.subtitle || ''}
+                            onChange={(e) => {
+                              const updated = [...(settings.banners || [])];
+                              updated[index] = { ...updated[index], subtitle: e.target.value };
+                              setSettings(prev => ({ ...prev, banners: updated }));
+                            }}
+                          />
+                        </div>
+                      </div>
+
+                      <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 12 }}>
+                        <div className="form-group" style={{ margin: 0 }}>
+                          <label className="form-label" style={{ fontSize: 12 }}>Image URL</label>
+                          <input
+                            type="text"
+                            className="form-input"
+                            value={banner.image || ''}
+                            onChange={(e) => {
+                              const updated = [...(settings.banners || [])];
+                              updated[index] = { ...updated[index], image: e.target.value };
+                              setSettings(prev => ({ ...prev, banners: updated }));
+                            }}
+                            required
+                          />
+                        </div>
+                        <div className="form-group" style={{ margin: 0 }}>
+                          <label className="form-label" style={{ fontSize: 12 }}>Navigation Link / Action</label>
+                          <input
+                            type="text"
+                            className="form-input"
+                            placeholder="e.g. Category Name, Product ID, or HTTP URL"
+                            value={banner.link || ''}
+                            onChange={(e) => {
+                              const updated = [...(settings.banners || [])];
+                              updated[index] = { ...updated[index], link: e.target.value };
+                              setSettings(prev => ({ ...prev, banners: updated }));
+                            }}
+                          />
+                        </div>
+                      </div>
+
+                      {banner.image && (
+                        <div style={{ marginTop: 12, display: 'flex', alignItems: 'center', gap: 12 }}>
+                          <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Image Preview:</span>
+                          <img
+                            src={banner.image}
+                            alt="Banner Preview"
+                            style={{
+                              width: 140,
+                              height: 60,
+                              objectFit: 'cover',
+                              borderRadius: 4,
+                              border: '1px solid var(--border)',
+                              backgroundColor: banner.backgroundColor || '#fff',
+                            }}
+                            onError={(e) => {
+                              (e.target as HTMLImageElement).src = 'https://images.unsplash.com/photo-1542838132-92c53300491e?w=600&q=80';
+                            }}
+                          />
+                        </div>
+                      )}
+                    </div>
+                  ))
+                )}
               </div>
             </div>
 
