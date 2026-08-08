@@ -1,7 +1,7 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import { getProducts, deleteProduct, getCategories } from '@/services/api';
+import { getProducts, deleteProduct, getCategories, getStores } from '@/services/api';
 import Toast from '@/components/Toast';
 
 interface Product {
@@ -19,6 +19,10 @@ interface Product {
   brand: string;
   image: string;
   category: string;
+  store?: {
+    _id: string;
+    name: string;
+  };
 }
 
 interface Category {
@@ -27,17 +31,50 @@ interface Category {
   icon: string;
 }
 
+interface Store {
+  _id: string;
+  name: string;
+}
+
 export default function ProductsPage() {
   const router = useRouter();
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
+  const [stores, setStores] = useState<Store[]>([]);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
   const [search, setSearch] = useState('');
+  const [user, setUser] = useState<any>(null);
+  const [selectedStoreId, setSelectedStoreId] = useState('');
 
-  const load = (searchTerm: string = '') => {
+  // 1. Resolve Auth user & stores list
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const stored = localStorage.getItem('auth_user');
+      if (stored) {
+        try {
+          const parsed = JSON.parse(stored);
+          setUser(parsed);
+          if (parsed.role === 'store_admin') {
+            const storeId = parsed.store?._id || parsed.store;
+            setSelectedStoreId(storeId || '');
+          } else if (parsed.role === 'superadmin') {
+            getStores().then((res) => setStores(res.data)).catch(console.error);
+          }
+        } catch (e) {
+          console.error(e);
+        }
+      }
+    }
+  }, []);
+
+  const load = useCallback((searchTerm: string = '', storeFilterId: string = '') => {
     setLoading(true);
-    Promise.all([getProducts(searchTerm ? { search: searchTerm } : undefined), getCategories()])
+    const queryParams: any = {};
+    if (searchTerm) queryParams.search = searchTerm;
+    if (storeFilterId) queryParams.store = storeFilterId;
+
+    Promise.all([getProducts(queryParams), getCategories()])
       .then(([prodRes, catRes]) => {
         setProducts(prodRes.data);
         const seen = new Set<string>();
@@ -54,12 +91,16 @@ export default function ProductsPage() {
         setToast({ message: 'Failed to load products or categories', type: 'error' });
       })
       .finally(() => setLoading(false));
-  };
+  }, []);
 
-  useEffect(() => { load(); }, []);
+  // 2. Fetch products when user context or selectedStoreId changes
+  useEffect(() => {
+    if (user === null) return;
+    load(search, selectedStoreId);
+  }, [user, selectedStoreId, load]);
 
   const handleSearch = () => {
-    load(search);
+    load(search, selectedStoreId);
   };
 
   const handleDelete = async (id: string, name: string) => {
@@ -67,12 +108,15 @@ export default function ProductsPage() {
     try {
       await deleteProduct(id);
       setToast({ message: `"${name}" deleted`, type: 'success' });
-      load(search);
+      load(search, selectedStoreId);
     } catch {
       setToast({ message: 'Failed to delete product', type: 'error' });
     }
   };
 
+  const handleStoreChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    setSelectedStoreId(e.target.value);
+  };
 
   return (
     <>
@@ -85,7 +129,7 @@ export default function ProductsPage() {
               onChange={(e) => setSearch(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
               placeholder="Search products..."
-              style={{ flex: 1, padding: '10px 12px', borderRadius: 10, border: '1px solid var(--border)', minWidth: 0 }}
+              style={{ flex: 1, padding: '10px 12px', borderRadius: 10, border: '1px solid var(--border)', minWidth: 0, background: 'var(--bg-card)', color: '#ffffff' }}
             />
             <button className="btn btn-secondary" type="button" onClick={handleSearch}>
               Search
@@ -94,14 +138,51 @@ export default function ProductsPage() {
               <button
                 className="btn btn-secondary"
                 type="button"
-                onClick={() => { setSearch(''); load(); }}
+                onClick={() => { setSearch(''); load('', selectedStoreId); }}
               >
                 Clear
               </button>
             ) : null}
           </div>
         </div>
-        <button className="btn btn-primary" onClick={() => router.push('/products/add')}>➕ Add Product</button>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          {user?.role === 'superadmin' && (
+            <select
+              value={selectedStoreId}
+              onChange={handleStoreChange}
+              style={{
+                padding: '10px 12px',
+                borderRadius: 10,
+                border: '1px solid var(--border)',
+                background: 'var(--bg-card)',
+                color: '#ffffff',
+                outline: 'none',
+                fontSize: 13
+              }}
+            >
+              <option value="">All Stores</option>
+              {stores.map((s) => (
+                <option key={s._id} value={s._id}>{s.name}</option>
+              ))}
+            </select>
+          )}
+
+          {user?.role === 'store_admin' && (
+            <span style={{
+              padding: '8px 12px',
+              borderRadius: 8,
+              background: 'rgba(59, 130, 246, 0.15)',
+              color: 'var(--info)',
+              fontSize: 12,
+              fontWeight: 600
+            }}>
+              🏪 {user.store?.name || 'My Store'}
+            </span>
+          )}
+
+          <button className="btn btn-primary" onClick={() => router.push('/products/add')}>➕ Add Product</button>
+        </div>
       </div>
 
       <div className="page-content">
@@ -125,7 +206,19 @@ export default function ProductsPage() {
                   <div className="product-card-img-placeholder">📦</div>
                 )}
                 <div className="product-card-body">
-                  <div className="product-card-category">{product.category || 'General'}</div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div className="product-card-category">{product.category || 'General'}</div>
+                    <span style={{
+                      fontSize: 10,
+                      fontWeight: 600,
+                      padding: '2px 6px',
+                      borderRadius: 4,
+                      background: product.store ? 'rgba(59, 130, 246, 0.15)' : 'rgba(168, 85, 247, 0.15)',
+                      color: product.store ? 'var(--info)' : 'var(--accent)'
+                    }}>
+                      {product.store?.name || 'GLOBAL'}
+                    </span>
+                  </div>
                   <div className="product-card-name">
                     {product.name ? `${product.name.en} (${product.name.mr})` : 'N/A'}
                   </div>

@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import './globals.css';
-import Sidebar from '@/components/Sidebar';
+import RootLayoutClient from '@/components/RootLayoutClient';
 
 export const metadata: Metadata = {
   title: 'FirstMart Admin Panel',
@@ -15,10 +15,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body>
-        <div className="admin-layout">
-          <Sidebar />
-          <div className="main-content">{children}</div>
-        </div>
+        <RootLayoutClient>{children}</RootLayoutClient>
       </body>
     </html>
   );

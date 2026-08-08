@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { createSubcategory, getCategories } from '@/services/api';
+import { createSubcategory, getCategories, getStores } from '@/services/api';
 import Toast from '@/components/Toast';
 
 interface Category {
@@ -10,9 +10,16 @@ interface Category {
   icon?: string;
 }
 
+interface Store {
+  _id: string;
+  name: string;
+}
+
 export default function AddSubcategoryPage() {
   const router = useRouter();
   const [categories, setCategories] = useState<Category[]>([]);
+  const [stores, setStores] = useState<Store[]>([]);
+  const [user, setUser] = useState<any>(null);
   const [form, setForm] = useState<{
     parentCategoryId: string;
     name: string;
@@ -21,6 +28,7 @@ export default function AddSubcategoryPage() {
     images: string[];
     sortOrder: string;
     showOnApp: boolean;
+    store: string;
   }>({
     parentCategoryId: '',
     name: '',
@@ -29,23 +37,52 @@ export default function AddSubcategoryPage() {
     images: [''],
     sortOrder: '',
     showOnApp: true,
+    store: '',
   });
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
 
+  // 1. Resolve Auth user & stores list
   useEffect(() => {
-    getCategories()
+    if (typeof window !== 'undefined') {
+      const stored = localStorage.getItem('auth_user');
+      if (stored) {
+        try {
+          const parsed = JSON.parse(stored);
+          setUser(parsed);
+          if (parsed.role === 'store_admin') {
+            const storeId = parsed.store?._id || parsed.store;
+            setForm((prev) => ({ ...prev, store: storeId || '' }));
+          } else if (parsed.role === 'superadmin') {
+            getStores().then((res) => setStores(res.data)).catch(console.error);
+          }
+        } catch (e) {
+          console.error(e);
+        }
+      }
+    }
+  }, []);
+
+  // 2. Fetch categories when user store or form.store selection changes
+  useEffect(() => {
+    if (user === null) return;
+    const fetchStoreId = user.role === 'store_admin' ? (user.store?._id || user.store) : form.store;
+    const params = fetchStoreId ? { store: fetchStoreId } : undefined;
+    
+    getCategories(params)
       .then((res) => {
-        setCategories(res.data);
+        setCategories(res.data || []);
         if (res.data && res.data.length > 0) {
           setForm((prev) => ({ ...prev, parentCategoryId: res.data[0]._id }));
+        } else {
+          setForm((prev) => ({ ...prev, parentCategoryId: '' }));
         }
       })
       .catch((err) => {
         console.error('Failed to load categories:', err);
         setToast({ message: 'Failed to load categories', type: 'error' });
       });
-  }, []);
+  }, [user, form.store]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -64,6 +101,7 @@ export default function AddSubcategoryPage() {
         images: filteredImages,
         sortOrder: form.sortOrder ? Number(form.sortOrder) : undefined,
         showOnApp: form.showOnApp,
+        store: form.store || undefined,
       });
       setToast({ message: 'Subcategory created successfully!', type: 'success' });
       setTimeout(() => router.push('/subcategories'), 1000);
@@ -87,6 +125,22 @@ export default function AddSubcategoryPage() {
           </div>
           <div className="card-body">
             <form onSubmit={handleSubmit}>
+              {user?.role === 'superadmin' && (
+                <div className="form-group">
+                  <label className="form-label">Store Association</label>
+                  <select
+                    className="form-input"
+                    value={form.store}
+                    onChange={(e) => setForm({ ...form, store: e.target.value })}
+                  >
+                    <option value="">Global Subcategory (All Stores)</option>
+                    {stores.map((s) => (
+                      <option key={s._id} value={s._id}>{s.name}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
               <div className="form-group">
                 <label className="form-label">Parent Category *</label>
                 <select

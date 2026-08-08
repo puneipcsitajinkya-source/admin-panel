@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { getOrderStats, getProductStats, getOrders } from '@/services/api';
+import { getOrderStats, getProductStats, getOrders, getStores } from '@/services/api';
 
 interface Stats {
   products: number;
@@ -23,13 +23,52 @@ interface Order {
   items: { name: string; quantity: number }[];
 }
 
+interface Store {
+  _id: string;
+  name: string;
+}
+
 export default function DashboardPage() {
   const [stats, setStats] = useState<Stats | null>(null);
   const [recentOrders, setRecentOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
+  const [user, setUser] = useState<any>(null);
+  const [stores, setStores] = useState<Store[]>([]);
+  const [selectedStoreId, setSelectedStoreId] = useState('');
 
+  // 1. Initial Load of Auth user
   useEffect(() => {
-    Promise.all([getOrderStats(), getProductStats(), getOrders()])
+    if (typeof window !== 'undefined') {
+      const stored = localStorage.getItem('auth_user');
+      if (stored) {
+        try {
+          const parsed = JSON.parse(stored);
+          setUser(parsed);
+          if (parsed.role === 'store_admin') {
+            const storeId = parsed.store?._id || parsed.store;
+            setSelectedStoreId(storeId || '');
+          } else if (parsed.role === 'superadmin') {
+            getStores().then((res) => setStores(res.data)).catch(console.error);
+          }
+        } catch (e) {
+          console.error(e);
+        }
+      }
+    }
+  }, []);
+
+  // 2. Fetch statistics and recent orders whenever selectedStoreId changes
+  useEffect(() => {
+    if (user === null) return; // Wait for user initialization
+
+    setLoading(true);
+    const params: any = selectedStoreId ? { store: selectedStoreId } : undefined;
+
+    Promise.all([
+      getOrderStats(params),
+      getProductStats(params),
+      getOrders(params),
+    ])
       .then(([orderRes, productRes, ordersRes]) => {
         setStats({
           products: productRes.data.total,
@@ -45,7 +84,7 @@ export default function DashboardPage() {
       })
       .catch(console.error)
       .finally(() => setLoading(false));
-  }, []);
+  }, [user, selectedStoreId]);
 
   const statusLabel: Record<string, string> = {
     pending: 'Pending',
@@ -56,17 +95,62 @@ export default function DashboardPage() {
     cancelled: 'Cancelled',
   };
 
+  const handleStoreChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    setSelectedStoreId(e.target.value);
+  };
+
   return (
     <>
-      <div className="topbar">
+      <div className="topbar" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
         <div>
-          <div className="topbar-title">Dashboard</div>
+          <div className="topbar-title">📊 Dashboard</div>
         </div>
-        <span className="topbar-badge">🟢 Live</span>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          {user?.role === 'superadmin' && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span style={{ fontSize: 13, color: 'var(--text-secondary)', fontWeight: 500 }}>Store:</span>
+              <select
+                value={selectedStoreId}
+                onChange={handleStoreChange}
+                style={{
+                  padding: '8px 12px',
+                  borderRadius: 8,
+                  border: '1px solid var(--border)',
+                  background: 'var(--bg-card)',
+                  color: '#ffffff',
+                  outline: 'none',
+                  fontSize: 13
+                }}
+              >
+                <option value="">All Stores</option>
+                {Array.isArray(stores) && stores.map((s) => (
+                  <option key={s._id} value={s._id}>{s.name}</option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {user?.role === 'store_admin' && (
+            <span style={{
+              padding: '6px 12px',
+              borderRadius: 8,
+              background: 'rgba(59, 130, 246, 0.15)',
+              color: 'var(--info)',
+              fontSize: 12,
+              fontWeight: 600
+            }}>
+              🏪 {user.store?.name || 'My Store'}
+            </span>
+          )}
+
+          <span className="topbar-badge">🟢 Live</span>
+        </div>
       </div>
+
       <div className="page-content">
         {loading ? (
-          <div className="loading-spinner"><div className="spinner" /></div>
+          <div className="loading-spinner" style={{ minHeight: 200 }}><div className="spinner" /></div>
         ) : (
           <>
             <div className="stats-grid">
@@ -121,7 +205,7 @@ export default function DashboardPage() {
               </div>
             </div>
 
-            <div className="card">
+            <div className="card" style={{ marginTop: 24 }}>
               <div className="card-header">
                 <div className="card-title">📋 Recent Orders</div>
               </div>

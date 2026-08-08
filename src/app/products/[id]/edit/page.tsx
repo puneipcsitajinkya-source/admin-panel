@@ -1,14 +1,28 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { useRouter, useParams } from 'next/navigation';
-import { getProduct, updateProduct, getCategories, getSubcategories } from '@/services/api';
+import { getProduct, updateProduct, getCategories, getSubcategories, getStores } from '@/services/api';
 import Toast from '@/components/Toast';
+
+interface Category {
+  _id: string;
+  name: string;
+  icon?: string;
+}
+
+interface Store {
+  _id: string;
+  name: string;
+}
 
 export default function EditProductPage() {
   const router = useRouter();
   const params = useParams();
   const id = params.id as string;
-  const [categories, setCategories] = useState<{ _id: string; name: string; icon?: string }[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [stores, setStores] = useState<Store[]>([]);
+  const [user, setUser] = useState<any>(null);
+
   const [form, setForm] = useState({
     nameEn: '',
     nameMr: '',
@@ -17,12 +31,14 @@ export default function EditProductPage() {
     mrp: '',
     discount: '',
     category: '',
-    subcategory: '', // store subcategory _id
+    subcategory: '',
     images: [''],
     unit: '1 pc',
     brand: '',
     inStock: true,
+    store: '',
   });
+
   const [subcategories, setSubcategories] = useState<{ _id: string; name: string }[]>([]);
   const [selectedCategoryId, setSelectedCategoryId] = useState('');
   const [loading, setLoading] = useState(false);
@@ -31,12 +47,32 @@ export default function EditProductPage() {
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
 
   useEffect(() => {
+    // 1. Resolve Auth user
+    let userRole = '';
+    if (typeof window !== 'undefined') {
+      const stored = localStorage.getItem('auth_user');
+      if (stored) {
+        try {
+          const parsed = JSON.parse(stored);
+          setUser(parsed);
+          userRole = parsed.role;
+          if (parsed.role === 'superadmin') {
+            getStores().then((res) => setStores(res.data)).catch(console.error);
+          }
+        } catch (e) {
+          console.error(e);
+        }
+      }
+    }
+
+    // 2. Fetch product details and categories
     Promise.all([getProduct(id), getCategories()])
       .then(([prodRes, catRes]) => {
         const p = prodRes.data;
         setCategories(catRes.data);
         const selectedCategory = catRes.data.find((c: any) => c.name === (p.category || catRes.data[0]?.name)) || catRes.data[0];
         const imagesList = p.images && p.images.length > 0 ? p.images : (p.image ? [p.image] : ['']);
+        
         setForm({
           nameEn: p.name?.en || '',
           nameMr: p.name?.mr || '',
@@ -50,7 +86,9 @@ export default function EditProductPage() {
           unit: p.unit || '1 pc',
           brand: p.brand || '',
           inStock: p.inStock !== undefined ? p.inStock : true,
+          store: p.store?._id || p.store || '',
         });
+
         if (selectedCategory?._id) {
           setSelectedCategoryId(selectedCategory._id);
           getSubcategories(selectedCategory._id).then((sres) => setSubcategories(sres.data || [])).catch(() => setSubcategories([]));
@@ -84,6 +122,7 @@ export default function EditProductPage() {
         unit: form.unit,
         brand: form.brand,
         inStock: form.inStock,
+        store: form.store || undefined,
       });
       setToast({ message: 'Product updated!', type: 'success' });
       setTimeout(() => router.push('/products'), 1000);
@@ -212,6 +251,34 @@ export default function EditProductPage() {
                   </div>
                 </div>
 
+                {user?.role === 'superadmin' && (
+                  <div className="form-group" style={{ marginTop: 12 }}>
+                    <label className="form-label">Assign Store *</label>
+                    <select
+                      className="form-input"
+                      value={form.store}
+                      onChange={(e) => setForm({ ...form, store: e.target.value })}
+                    >
+                      <option value="">Global (Available in all stores)</option>
+                      {stores.map((s) => (
+                        <option key={s._id} value={s._id}>{s.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                {user?.role === 'store_admin' && (
+                  <div className="form-group" style={{ marginTop: 12 }}>
+                    <label className="form-label">Assign Store</label>
+                    <input
+                      className="form-input"
+                      value={user.store?.name || 'My Store'}
+                      disabled
+                      style={{ background: 'rgba(255, 255, 255, 0.05)', cursor: 'not-allowed' }}
+                    />
+                  </div>
+                )}
+
                 <div className="form-group" style={{ marginTop: 12 }}>
                   <label className="form-label">In Stock?</label>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '6px 0' }}>
@@ -224,6 +291,7 @@ export default function EditProductPage() {
                     <span style={{ fontSize: '14px', color: 'var(--text-primary)' }}>Yes, item is in stock</span>
                   </div>
                 </div>
+
                 <div className="form-group">
                   <label className="form-label">Category</label>
                   <select
@@ -310,7 +378,6 @@ export default function EditProductPage() {
                     ➕ Add Another Image URL
                   </button>
                   
-                  {/* Previews */}
                   <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 15 }}>
                     {form.images.map((imgUrl, index) => {
                       if (!imgUrl) return null;
@@ -329,13 +396,9 @@ export default function EditProductPage() {
                       );
                     })}
                   </div>
-                  
-                  <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 6 }}>
-                    💡 Paste any public image URL to update the product images.
-                  </div>
                 </div>
 
-                <div style={{ display: 'flex', gap: 10, marginTop: 8 }}>
+                <div style={{ display: 'flex', gap: 10, marginTop: 24 }}>
                   <button type="submit" className="btn btn-primary" disabled={loading} style={{ flex: 1 }}>
                     {loading ? 'Saving...' : '✅ Update Product'}
                   </button>

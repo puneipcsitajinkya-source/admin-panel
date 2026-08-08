@@ -1,13 +1,18 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { useRouter, useParams } from 'next/navigation';
-import { getCategories, API_BASE } from '@/services/api';
+import { getCategories, API_BASE, getStores } from '@/services/api';
 import Toast from '@/components/Toast';
 
 interface Category {
   _id: string;
   name: string;
   icon?: string;
+}
+
+interface Store {
+  _id: string;
+  name: string;
 }
 
 interface Subcategory {
@@ -19,6 +24,7 @@ interface Subcategory {
   images?: string[];
   sortOrder?: number;
   showOnApp?: boolean;
+  store?: any;
 }
 
 export default function EditSubcategoryPage() {
@@ -26,6 +32,8 @@ export default function EditSubcategoryPage() {
   const params = useParams();
   const id = params.id as string;
   const [categories, setCategories] = useState<Category[]>([]);
+  const [stores, setStores] = useState<Store[]>([]);
+  const [user, setUser] = useState<any>(null);
   const [form, setForm] = useState<{
     parentCategoryId: string;
     name: string;
@@ -34,6 +42,7 @@ export default function EditSubcategoryPage() {
     images: string[];
     sortOrder: string;
     showOnApp: boolean;
+    store: string;
   }>({
     parentCategoryId: '',
     name: '',
@@ -42,19 +51,35 @@ export default function EditSubcategoryPage() {
     images: [''],
     sortOrder: '',
     showOnApp: true,
+    store: '',
   });
   const [loading, setLoading] = useState(false);
   const [fetching, setFetching] = useState(true);
   const [error, setError] = useState(false);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
 
+  // 1. Resolve Auth user & stores
   useEffect(() => {
-    const loadData = async () => {
-      try {
-        const catRes = await getCategories();
-        setCategories(catRes.data);
+    if (typeof window !== 'undefined') {
+      const stored = localStorage.getItem('auth_user');
+      if (stored) {
+        try {
+          const parsed = JSON.parse(stored);
+          setUser(parsed);
+          if (parsed.role === 'superadmin') {
+            getStores().then((res) => setStores(res.data)).catch(console.error);
+          }
+        } catch (e) {
+          console.error(e);
+        }
+      }
+    }
+  }, []);
 
-        // Fetch subcategory details by ID from the same-origin API proxy
+  // 2. Load Subcategory details on mount
+  useEffect(() => {
+    const loadSubcategory = async () => {
+      try {
         const response = await fetch(`${API_BASE}/subcategories/${id}`);
         if (!response.ok) throw new Error('Subcategory not found');
         const subcategory: any = await response.json();
@@ -64,8 +89,10 @@ export default function EditSubcategoryPage() {
           : subcategory?.parentCategoryId?._id || '';
 
         const imagesList = subcategory.images && subcategory.images.length > 0 ? subcategory.images : (subcategory.image ? [subcategory.image] : ['']);
+        const subcategoryStoreId = subcategory.store?._id || subcategory.store || '';
 
-        setForm({
+        setForm((prev) => ({
+          ...prev,
           parentCategoryId,
           name: subcategory.name,
           icon: subcategory.icon || '',
@@ -73,7 +100,8 @@ export default function EditSubcategoryPage() {
           images: imagesList,
           sortOrder: subcategory.sortOrder ? String(subcategory.sortOrder) : '',
           showOnApp: subcategory.showOnApp ?? true,
-        });
+          store: subcategoryStoreId,
+        }));
       } catch (err) {
         console.error(err);
         setError(true);
@@ -81,8 +109,23 @@ export default function EditSubcategoryPage() {
         setFetching(false);
       }
     };
-    loadData();
+    loadSubcategory();
   }, [id]);
+
+  // 3. Fetch categories when user store or form.store changes
+  useEffect(() => {
+    if (user === null) return;
+    const fetchStoreId = user.role === 'store_admin' ? (user.store?._id || user.store) : form.store;
+    const qparams = fetchStoreId ? { store: fetchStoreId } : undefined;
+
+    getCategories(qparams)
+      .then((res) => {
+        setCategories(res.data || []);
+      })
+      .catch((err) => {
+        console.error('Failed to load categories:', err);
+      });
+  }, [user, form.store]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -105,6 +148,7 @@ export default function EditSubcategoryPage() {
           images: filteredImages,
           sortOrder: form.sortOrder ? Number(form.sortOrder) : undefined,
           showOnApp: form.showOnApp,
+          store: form.store || undefined,
         }),
       });
 
@@ -147,6 +191,22 @@ export default function EditSubcategoryPage() {
             </div>
             <div className="card-body">
               <form onSubmit={handleSubmit}>
+                {user?.role === 'superadmin' && (
+                  <div className="form-group">
+                    <label className="form-label">Store Association</label>
+                    <select
+                      className="form-input"
+                      value={form.store}
+                      onChange={(e) => setForm({ ...form, store: e.target.value })}
+                    >
+                      <option value="">Global Subcategory (All Stores)</option>
+                      {stores.map((s) => (
+                        <option key={s._id} value={s._id}>{s.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
                 <div className="form-group">
                   <label className="form-label">Parent Category *</label>
                   <select

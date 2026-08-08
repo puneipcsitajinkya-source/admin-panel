@@ -1,7 +1,7 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import { getSubcategories, getCategories, deleteSubcategory } from '@/services/api';
+import { getSubcategories, getCategories, deleteSubcategory, getStores } from '@/services/api';
 import Toast from '@/components/Toast';
 
 interface Subcategory {
@@ -21,11 +21,19 @@ interface Category {
   icon?: string;
 }
 
+interface Store {
+  _id: string;
+  name: string;
+}
+
 export default function SubcategoriesPage() {
   const router = useRouter();
   const [subcategories, setSubcategories] = useState<Subcategory[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>('');
+  const [stores, setStores] = useState<Store[]>([]);
+  const [user, setUser] = useState<any>(null);
+  const [selectedStoreId, setSelectedStoreId] = useState('');
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
@@ -49,14 +57,21 @@ export default function SubcategoriesPage() {
     return [];
   };
 
-  useEffect(() => {
-    Promise.all([getCategories(), getSubcategories()])
+  const load = useCallback((storeFilterId: string = '') => {
+    setLoading(true);
+    const params = storeFilterId ? { store: storeFilterId } : undefined;
+    Promise.all([getCategories(params), getSubcategories(undefined, storeFilterId)])
       .then(([catRes, subRes]) => {
         setCategories(catRes.data || []);
         const normalizedSubcategories = normalizeSubcategories(subRes.data);
         setSubcategories(normalizedSubcategories as Subcategory[]);
         if (catRes.data && catRes.data.length > 0) {
-          setSelectedCategory(catRes.data[0]._id);
+          const exists = catRes.data.some((c: any) => c._id === selectedCategory);
+          if (!exists) {
+            setSelectedCategory(catRes.data[0]._id);
+          }
+        } else {
+          setSelectedCategory('');
         }
       })
       .catch((err) => {
@@ -64,7 +79,34 @@ export default function SubcategoriesPage() {
         setToast({ message: 'Failed to load subcategories', type: 'error' });
       })
       .finally(() => setLoading(false));
+  }, [selectedCategory]);
+
+  // 1. Resolve Auth user & stores
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const stored = localStorage.getItem('auth_user');
+      if (stored) {
+        try {
+          const parsed = JSON.parse(stored);
+          setUser(parsed);
+          if (parsed.role === 'store_admin') {
+            const storeId = parsed.store?._id || parsed.store;
+            setSelectedStoreId(storeId || '');
+          } else if (parsed.role === 'superadmin') {
+            getStores().then((res) => setStores(res.data)).catch(console.error);
+          }
+        } catch (e) {
+          console.error(e);
+        }
+      }
+    }
   }, []);
+
+  // 2. Fetch categories/subcategories on change of selectedStoreId
+  useEffect(() => {
+    if (user === null) return;
+    load(selectedStoreId);
+  }, [user, selectedStoreId]);
 
   const filteredSubcategories = selectedCategory
     ? subcategories.filter((sub) => normalizeParentCategoryId(sub.parentCategoryId) === selectedCategory)
@@ -90,9 +132,24 @@ export default function SubcategoriesPage() {
     <>
       <div className="topbar">
         <div className="topbar-title">Subcategories</div>
-        <button className="btn btn-primary" onClick={() => router.push('/subcategories/add')}>
-          ➕ Add Subcategory
-        </button>
+        <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+          {user?.role === 'superadmin' && (
+            <select
+              className="form-input"
+              style={{ width: 220, margin: 0 }}
+              value={selectedStoreId}
+              onChange={(e) => setSelectedStoreId(e.target.value)}
+            >
+              <option value="">All Stores (Global)</option>
+              {stores.map((s) => (
+                <option key={s._id} value={s._id}>{s.name}</option>
+              ))}
+            </select>
+          )}
+          <button className="btn btn-primary" onClick={() => router.push('/subcategories/add')}>
+            ➕ Add Subcategory
+          </button>
+        </div>
       </div>
       <div className="page-content">
         {loading ? (

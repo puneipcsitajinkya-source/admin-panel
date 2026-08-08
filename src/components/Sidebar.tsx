@@ -1,25 +1,60 @@
 'use client';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
-const navItems = [
-  { href: '/', label: 'Dashboard', icon: '📊' },
-  { href: '/products', label: 'Products', icon: '🛒' },
-  { href: '/products/add', label: 'Add Product', icon: '➕' },
-  { href: '/categories', label: 'Categories', icon: '🏷️' },
-  { href: '/subcategories', label: 'Subcategories', icon: '📑' },
-  { href: '/orders', label: 'Orders', icon: '📦' },
-  { href: '/feedback', label: 'Feedback & Reports', icon: '💬' },
-  { href: '/settings', label: 'Settings', icon: '⚙️' },
-];
-
 export default function Sidebar() {
   const pathname = usePathname();
+  const [user, setUser] = useState<any>(null);
 
   useEffect(() => {
-    document.documentElement.classList.remove('sidebar-active');
-  }, [pathname]);
+    if (typeof window !== 'undefined') {
+      const stored = localStorage.getItem('auth_user');
+      if (stored) {
+        try {
+          setUser(JSON.parse(stored));
+        } catch (e) {
+          console.error(e);
+        }
+      }
+    }
+  }, []);
+
+  const handleLogout = () => {
+    if (confirm('Are you sure you want to logout?')) {
+      localStorage.removeItem('auth_token');
+      localStorage.removeItem('auth_user');
+      window.location.href = '/login';
+    }
+  };
+
+  const navItems = [];
+  if (user) {
+    if (user.role === 'superadmin') {
+      navItems.push(
+        { href: '/', label: 'Dashboard', icon: '📊' },
+        { href: '/stores', label: 'Stores', icon: '🏪' },
+        { href: '/users', label: 'Users', icon: '👥' },
+        { href: '/products', label: 'Products', icon: '🛒' },
+        { href: '/categories', label: 'Categories', icon: '🏷️' },
+        { href: '/subcategories', label: 'Subcategories', icon: '📑' },
+        { href: '/orders', label: 'Orders', icon: '📦' },
+        { href: '/feedback', label: 'Feedback & Reports', icon: '💬' },
+        { href: '/settings', label: 'Settings', icon: '⚙️' },
+      );
+    } else {
+      // store_admin
+      navItems.push(
+        { href: '/', label: 'Dashboard', icon: '📊' },
+        { href: '/my-store', label: 'My Store', icon: '🏪' },
+        { href: '/products', label: 'Products', icon: '🛒' },
+        { href: '/categories', label: 'Categories', icon: '🏷️' },
+        { href: '/subcategories', label: 'Subcategories', icon: '📑' },
+        { href: '/orders', label: 'Orders', icon: '📦' },
+        { href: '/settings', label: 'Store Settings', icon: '⚙️' },
+      );
+    }
+  }
 
   return (
     <>
@@ -55,7 +90,7 @@ export default function Sidebar() {
           </div>
         </div>
 
-        <nav className="sidebar-nav">
+        <nav className="sidebar-nav" style={{ flex: 1, overflowY: 'auto' }}>
           <div className="sidebar-nav-label">Navigation</div>
           {navItems.map((item) => {
             const isActive =
@@ -75,7 +110,40 @@ export default function Sidebar() {
           })}
         </nav>
 
-        <div className="sidebar-footer">
+        {user && (
+          <div style={{
+            padding: '16px 20px',
+            borderTop: '1px solid var(--border)',
+            background: 'rgba(0, 0, 0, 0.2)',
+            fontSize: 13
+          }}>
+            <div style={{ fontWeight: 600, color: '#ffffff', marginBottom: 2 }}>{user.name}</div>
+            <div style={{ color: 'var(--text-secondary)', fontSize: 11, marginBottom: 12 }}>
+              {user.role === 'superadmin' ? '🔑 Super Admin' : `🏪 Store Manager (${user.store?.name || 'Assigned Store'})`}
+            </div>
+            <button
+              onClick={handleLogout}
+              style={{
+                width: '100%',
+                padding: '8px 12px',
+                borderRadius: 8,
+                border: '1px solid var(--danger)',
+                background: 'rgba(239, 68, 68, 0.1)',
+                color: '#fca5a5',
+                fontSize: 12,
+                fontWeight: 600,
+                textAlign: 'center',
+                transition: 'background 0.2s'
+              }}
+              onMouseEnter={(e) => e.currentTarget.style.background = 'rgba(239, 68, 68, 0.25)'}
+              onMouseLeave={(e) => e.currentTarget.style.background = 'rgba(239, 68, 68, 0.1)'}
+            >
+              🚪 Logout
+            </button>
+          </div>
+        )}
+
+        <div className="sidebar-footer" style={{ padding: '12px 20px' }}>
           FirstMart Admin v1.0
         </div>
       </aside>

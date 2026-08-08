@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { createProduct, getCategories, getSubcategories } from '@/services/api';
+import { createProduct, getCategories, getSubcategories, getStores } from '@/services/api';
 import Toast from '@/components/Toast';
 
 interface Category {
@@ -10,9 +10,17 @@ interface Category {
   icon?: string;
 }
 
+interface Store {
+  _id: string;
+  name: string;
+}
+
 export default function AddProductPage() {
   const router = useRouter();
   const [categories, setCategories] = useState<Category[]>([]);
+  const [stores, setStores] = useState<Store[]>([]);
+  const [user, setUser] = useState<any>(null);
+  
   const [form, setForm] = useState({
     nameEn: '',
     nameMr: '',
@@ -24,15 +32,37 @@ export default function AddProductPage() {
     brand: '',
     inStock: true,
     category: '',
-    subcategory: '', // will store subcategory _id
+    subcategory: '',
     images: [''],
+    store: '',
   });
+
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
   const [subcategories, setSubcategories] = useState<{ _id: string; name: string }[]>([]);
   const [selectedCategoryId, setSelectedCategoryId] = useState('');
 
   useEffect(() => {
+    // 1. Resolve Auth user
+    if (typeof window !== 'undefined') {
+      const stored = localStorage.getItem('auth_user');
+      if (stored) {
+        try {
+          const parsed = JSON.parse(stored);
+          setUser(parsed);
+          if (parsed.role === 'store_admin') {
+            const storeId = parsed.store?._id || parsed.store;
+            setForm((prev) => ({ ...prev, store: storeId || '' }));
+          } else if (parsed.role === 'superadmin') {
+            getStores().then((res) => setStores(res.data)).catch(console.error);
+          }
+        } catch (e) {
+          console.error(e);
+        }
+      }
+    }
+
+    // 2. Fetch categories
     getCategories()
       .then((res) => {
         setCategories(res.data);
@@ -73,6 +103,7 @@ export default function AddProductPage() {
         unit: form.unit,
         brand: form.brand,
         inStock: form.inStock,
+        store: form.store || undefined,
       });
       setToast({ message: 'Product added successfully!', type: 'success' });
       setTimeout(() => router.push('/products'), 1000);
@@ -191,6 +222,34 @@ export default function AddProductPage() {
                 </div>
               </div>
 
+              {user?.role === 'superadmin' && (
+                <div className="form-group" style={{ marginTop: 12 }}>
+                  <label className="form-label">Assign Store *</label>
+                  <select
+                    className="form-input"
+                    value={form.store}
+                    onChange={(e) => setForm({ ...form, store: e.target.value })}
+                  >
+                    <option value="">Global (Available in all stores)</option>
+                    {stores.map((s) => (
+                      <option key={s._id} value={s._id}>{s.name}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {user?.role === 'store_admin' && (
+                <div className="form-group" style={{ marginTop: 12 }}>
+                  <label className="form-label">Assign Store</label>
+                  <input
+                    className="form-input"
+                    value={user.store?.name || 'My Store'}
+                    disabled
+                    style={{ background: 'rgba(255, 255, 255, 0.05)', cursor: 'not-allowed' }}
+                  />
+                </div>
+              )}
+
               <div className="form-group" style={{ marginTop: 12 }}>
                 <label className="form-label">In Stock?</label>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '6px 0' }}>
@@ -235,16 +294,16 @@ export default function AddProductPage() {
 
               <div className="form-group">
                 <label className="form-label">Subcategory (optional)</label>
-                      <select
-                        className="form-input"
-                        value={form.subcategory}
-                        onChange={(e) => setForm({ ...form, subcategory: e.target.value })}
-                      >
-                        <option value="">All / None</option>
-                        {subcategories.map((s) => (
-                          <option key={s._id} value={s._id}>{s.name}</option>
-                        ))}
-                      </select>
+                <select
+                  className="form-input"
+                  value={form.subcategory}
+                  onChange={(e) => setForm({ ...form, subcategory: e.target.value })}
+                >
+                  <option value="">All / None</option>
+                  {subcategories.map((s) => (
+                    <option key={s._id} value={s._id}>{s.name}</option>
+                  ))}
+                </select>
               </div>
 
               <div className="form-group">
@@ -286,7 +345,6 @@ export default function AddProductPage() {
                   ➕ Add Another Image URL
                 </button>
                 
-                {/* Previews */}
                 <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 15 }}>
                   {form.images.map((imgUrl, index) => {
                     if (!imgUrl) return null;
@@ -305,17 +363,9 @@ export default function AddProductPage() {
                     );
                   })}
                 </div>
-                
-                <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 6 }}>
-                  💡 Paste any public image URL. Try{' '}
-                  <a href="https://unsplash.com" target="_blank" rel="noreferrer" style={{ color: 'var(--accent)' }}>
-                    Unsplash.com
-                  </a>{' '}
-                  for free product images.
-                </div>
               </div>
 
-              <div style={{ display: 'flex', gap: 10, marginTop: 8 }}>
+              <div style={{ display: 'flex', gap: 10, marginTop: 24 }}>
                 <button type="submit" className="btn btn-primary" disabled={loading} style={{ flex: 1 }}>
                   {loading ? 'Saving...' : '✅ Save Product'}
                 </button>

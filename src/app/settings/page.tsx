@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { getSettings, updateSettings } from '@/services/api';
+import { getSettings, getStores, updateSettings, updateUser } from '@/services/api';
 import Toast from '@/components/Toast';
 
 interface Banner {
@@ -45,12 +45,80 @@ export default function SettingsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+  const [user, setUser] = useState<any>(null);
+  const [stores, setStores] = useState<Store[]>([]);
+  const [selectedStoreId, setSelectedStoreId] = useState('');
 
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [passwordSaving, setPasswordSaving] = useState(false);
+
+  const handlePasswordChange = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newPassword) {
+      setToast({ message: 'Password cannot be empty', type: 'error' });
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setToast({ message: 'Passwords do not match', type: 'error' });
+      return;
+    }
+    if (!user?._id) {
+      setToast({ message: 'User session not found', type: 'error' });
+      return;
+    }
+
+    setPasswordSaving(true);
+    try {
+      await updateUser(user._id, { password: newPassword });
+      setToast({ message: '✅ Password updated successfully!', type: 'success' });
+      setNewPassword('');
+      setConfirmPassword('');
+    } catch (err: any) {
+      console.error(err);
+      const errMsg = err?.response?.data?.message || 'Failed to update password';
+      setToast({ message: errMsg, type: 'error' });
+    } finally {
+      setPasswordSaving(false);
+    }
+  };
+
+  interface Store {
+    _id: string;
+    name: string;
+  }
+
+  // 1. Resolve Auth user & stores
   useEffect(() => {
-    getSettings()
+    if (typeof window !== 'undefined') {
+      const stored = localStorage.getItem('auth_user');
+      if (stored) {
+        try {
+          const parsed = JSON.parse(stored);
+          setUser(parsed);
+          if (parsed.role === 'store_admin') {
+            const storeId = parsed.store?._id || parsed.store;
+            setSelectedStoreId(storeId || '');
+          } else if (parsed.role === 'superadmin') {
+            getStores().then((res: any) => setStores(res.data)).catch(console.error);
+          }
+        } catch (e) {
+          console.error(e);
+        }
+      }
+    }
+  }, []);
+
+  // 2. Fetch settings when user context or selectedStoreId changes
+  useEffect(() => {
+    if (user === null) return;
+    setLoading(true);
+    const params = selectedStoreId ? { store: selectedStoreId } : undefined;
+
+    getSettings(params)
       .then((res) => {
         setSettings({
-          storeName: res.data.storeName || 'Blinkit Clone',
+          storeName: res.data.storeName || 'FirstMart',
           deliveryTime: res.data.deliveryTime || '10 mins',
           minOrderAmount: res.data.minOrderAmount || 0,
           deliveryFeeEnabled: res.data.deliveryFeeEnabled || false,
@@ -64,18 +132,18 @@ export default function SettingsPage() {
           contactNumber: res.data.contactNumber || '9239321112',
           defaultLanguage: res.data.defaultLanguage || 'en',
           checkoutDisabled: res.data.checkoutDisabled || false,
-          sliderImage1: res.data.sliderImage1 || 'https://images.unsplash.com/photo-1506617498300-38435a0950e8?w=800&q=80',
-          sliderImage2: res.data.sliderImage2 || 'https://images.unsplash.com/photo-1588964895597-cfccd6e2dbf9?w=800&q=80',
-          sliderImage3: res.data.sliderImage3 || 'https://images.unsplash.com/photo-1607349913338-fca6f7fc42d0?w=800&q=80',
-          sliderTitle1: res.data.sliderTitle1 || 'Upto 50% Off Today',
-          sliderSubtitle1: res.data.sliderSubtitle1 || 'Get amazing discounts on all premium groceries & daily essentials',
-          sliderBadge1: res.data.sliderBadge1 || 'BEST OFFER',
-          sliderTitle2: res.data.sliderTitle2 || 'Low Price Guaranteed',
-          sliderSubtitle2: res.data.sliderSubtitle2 || 'Unbeatable prices on fresh vegetables, milk, bread & eggs',
-          sliderBadge2: res.data.sliderBadge2 || 'LOWEST PRICE',
-          sliderTitle3: res.data.sliderTitle3 || 'Mega Savings Week',
-          sliderSubtitle3: res.data.sliderSubtitle3 || 'Save big on your monthly grocery list with super saver packs',
-          sliderBadge3: res.data.sliderBadge3 || 'SUPER VALUE',
+          sliderImage1: res.data.sliderImage1 || '',
+          sliderImage2: res.data.sliderImage2 || '',
+          sliderImage3: res.data.sliderImage3 || '',
+          sliderTitle1: res.data.sliderTitle1 || '',
+          sliderSubtitle1: res.data.sliderSubtitle1 || '',
+          sliderBadge1: res.data.sliderBadge1 || '',
+          sliderTitle2: res.data.sliderTitle2 || '',
+          sliderSubtitle2: res.data.sliderSubtitle2 || '',
+          sliderBadge2: res.data.sliderBadge2 || '',
+          sliderTitle3: res.data.sliderTitle3 || '',
+          sliderSubtitle3: res.data.sliderSubtitle3 || '',
+          sliderBadge3: res.data.sliderBadge3 || '',
           banners: res.data.banners || [],
         });
       })
@@ -84,13 +152,14 @@ export default function SettingsPage() {
         setToast({ message: 'Failed to load settings', type: 'error' });
       })
       .finally(() => setLoading(false));
-  }, []);
+  }, [user, selectedStoreId]);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
     try {
-      await updateSettings(settings);
+      const params = selectedStoreId ? { store: selectedStoreId } : undefined;
+      await updateSettings(settings, params);
       setToast({ message: '✅ Settings updated successfully!', type: 'success' });
     } catch (err) {
       console.error(err);
@@ -102,15 +171,55 @@ export default function SettingsPage() {
 
   return (
     <>
-      <div className="topbar">
+      <div className="topbar" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
         <div className="topbar-title">⚙️ App Settings</div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          {user?.role === 'superadmin' && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span style={{ fontSize: 13, color: 'var(--text-secondary)', fontWeight: 500 }}>Store Settings:</span>
+              <select
+                value={selectedStoreId}
+                onChange={(e) => setSelectedStoreId(e.target.value)}
+                style={{
+                  padding: '8px 12px',
+                  borderRadius: 8,
+                  border: '1px solid var(--border)',
+                  background: 'var(--bg-card)',
+                  color: '#ffffff',
+                  outline: 'none',
+                  fontSize: 13
+                }}
+              >
+                <option value="">Global / Default Settings</option>
+                {stores.map((s) => (
+                  <option key={s._id} value={s._id}>{s.name}</option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {user?.role === 'store_admin' && (
+            <span style={{
+              padding: '8px 12px',
+              borderRadius: 8,
+              background: 'rgba(59, 130, 246, 0.15)',
+              color: 'var(--info)',
+              fontSize: 12,
+              fontWeight: 600
+            }}>
+              🏪 {user.store?.name || 'My Store'}
+            </span>
+          )}
+        </div>
       </div>
 
       <div className="page-content">
         {loading ? (
           <div className="loading-spinner"><div className="spinner" /></div>
         ) : (
-          <form onSubmit={handleSave} style={{ maxWidth: 650 }}>
+          <>
+            <form onSubmit={handleSave} style={{ maxWidth: 650 }}>
             <div className="card" style={{ marginBottom: 24 }}>
               <div className="card-header">
                 <div className="card-title">🏪 Store Information</div>
@@ -550,6 +659,56 @@ export default function SettingsPage() {
               {saving ? 'Saving...' : '💾 Save Settings'}
             </button>
           </form>
+
+          {/* 🔐 Change Account Password Card */}
+          <div className="card" style={{ marginTop: 32, maxWidth: 650 }}>
+            <div className="card-header">
+              <div className="card-title">🔐 Change Account Password</div>
+            </div>
+            <div className="card-body">
+              <form onSubmit={handlePasswordChange} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                <div className="form-group" style={{ margin: 0 }}>
+                  <label className="form-label">New Password</label>
+                  <input
+                    type="password"
+                    className="form-input"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="Enter new password"
+                    required
+                  />
+                </div>
+                <div className="form-group" style={{ margin: 0 }}>
+                  <label className="form-label">Confirm New Password</label>
+                  <input
+                    type="password"
+                    className="form-input"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="Confirm new password"
+                    required
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="btn btn-secondary"
+                  style={{
+                    padding: '10px 20px',
+                    fontSize: 14,
+                    width: 'fit-content',
+                    borderColor: 'var(--accent)',
+                    color: 'var(--accent)',
+                    background: 'rgba(168, 85, 247, 0.05)',
+                    marginTop: 8
+                  }}
+                  disabled={passwordSaving}
+                >
+                  {passwordSaving ? 'Updating...' : 'Update Password'}
+                </button>
+              </form>
+            </div>
+          </div>
+          </>
         )}
       </div>
 

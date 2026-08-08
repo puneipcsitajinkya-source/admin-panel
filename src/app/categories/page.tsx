@@ -1,6 +1,6 @@
 'use client';
-import { useEffect, useState } from 'react';
-import { getCategories, createCategory, deleteCategory, updateCategory } from '@/services/api';
+import { useEffect, useState, useCallback } from 'react';
+import { getCategories, createCategory, deleteCategory, updateCategory, getStores } from '@/services/api';
 import Toast from '@/components/Toast';
 
 interface Category {
@@ -11,10 +11,22 @@ interface Category {
   images: string[];
   sortOrder: number;
   showOnApp: boolean;
+  store?: {
+    _id: string;
+    name: string;
+  } | string;
+}
+
+interface Store {
+  _id: string;
+  name: string;
 }
 
 export default function CategoriesPage() {
   const [categories, setCategories] = useState<Category[]>([]);
+  const [stores, setStores] = useState<Store[]>([]);
+  const [user, setUser] = useState<any>(null);
+  const [selectedStoreId, setSelectedStoreId] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null);
@@ -25,29 +37,55 @@ export default function CategoriesPage() {
     images: string[];
     sortOrder: number;
     showOnApp: boolean;
-  }>({ name: '', icon: '🏷️', image: '', images: [''], sortOrder: 0, showOnApp: true });
+    store: string;
+  }>({ name: '', icon: '🏷️', image: '', images: [''], sortOrder: 0, showOnApp: true, store: '' });
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
 
-  const load = () => {
+  const load = useCallback((storeFilterId: string = '') => {
     setLoading(true);
-    getCategories()
+    const params = storeFilterId ? { store: storeFilterId } : undefined;
+    getCategories(params)
       .then((res) => setCategories(res.data))
       .catch((err) => {
         console.error(err);
         setToast({ message: 'Failed to load categories', type: 'error' });
       })
       .finally(() => setLoading(false));
-  };
-
-  useEffect(() => {
-    load();
   }, []);
+
+  // 1. Resolve Auth user & stores
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const stored = localStorage.getItem('auth_user');
+      if (stored) {
+        try {
+          const parsed = JSON.parse(stored);
+          setUser(parsed);
+          if (parsed.role === 'store_admin') {
+            const storeId = parsed.store?._id || parsed.store;
+            setSelectedStoreId(storeId || '');
+            setForm((prev) => ({ ...prev, store: storeId || '' }));
+          } else if (parsed.role === 'superadmin') {
+            getStores().then((res) => setStores(res.data)).catch(console.error);
+          }
+        } catch (e) {
+          console.error(e);
+        }
+      }
+    }
+  }, []);
+
+  // 2. Fetch categories on change of selectedStoreId
+  useEffect(() => {
+    if (user === null) return;
+    load(selectedStoreId);
+  }, [user, selectedStoreId, load]);
 
   const handleToggleShowOnApp = async (id: string, currentStatus: boolean) => {
     try {
       await updateCategory(id, { showOnApp: !currentStatus });
       setToast({ message: '✅ Category visibility updated!', type: 'success' });
-      load();
+      load(selectedStoreId);
     } catch (err: any) {
       console.error(err);
       setToast({ message: 'Failed to update category visibility', type: 'error' });
@@ -55,13 +93,15 @@ export default function CategoriesPage() {
   };
 
   const resetForm = () => {
-    setForm({ name: '', icon: '🏷️', image: '', images: [''], sortOrder: 0, showOnApp: true });
+    const defaultStore = user?.role === 'store_admin' ? (user.store?._id || user.store) : '';
+    setForm({ name: '', icon: '🏷️', image: '', images: [''], sortOrder: 0, showOnApp: true, store: defaultStore || '' });
     setEditingCategoryId(null);
   };
 
   const handleStartEdit = (category: Category) => {
     setEditingCategoryId(category._id);
     const imagesList = category.images && category.images.length > 0 ? category.images : (category.image ? [category.image] : ['']);
+    const categoryStoreId = typeof category.store === 'object' ? category.store?._id : category.store;
     setForm({
       name: category.name,
       icon: category.icon || '🏷️',
@@ -69,6 +109,7 @@ export default function CategoriesPage() {
       images: imagesList,
       sortOrder: category.sortOrder || 0,
       showOnApp: category.showOnApp,
+      store: categoryStoreId || '',
     });
   };
 
@@ -81,29 +122,24 @@ export default function CategoriesPage() {
     const filteredImages = form.images.filter((img) => img.trim() !== '');
     setSaving(true);
     try {
+      const payload: any = {
+        name: form.name.trim(),
+        icon: form.icon,
+        image: filteredImages[0] || '',
+        images: filteredImages,
+        sortOrder: Number(form.sortOrder),
+        showOnApp: form.showOnApp,
+        store: form.store || undefined,
+      };
       if (editingCategoryId) {
-        await updateCategory(editingCategoryId, {
-          name: form.name.trim(),
-          icon: form.icon,
-          image: filteredImages[0] || '',
-          images: filteredImages,
-          sortOrder: Number(form.sortOrder),
-          showOnApp: form.showOnApp,
-        });
+        await updateCategory(editingCategoryId, payload);
         setToast({ message: '✅ Category updated successfully!', type: 'success' });
       } else {
-        await createCategory({
-          name: form.name.trim(),
-          icon: form.icon,
-          image: filteredImages[0] || '',
-          images: filteredImages,
-          sortOrder: Number(form.sortOrder),
-          showOnApp: form.showOnApp
-        });
+        await createCategory(payload);
         setToast({ message: '✅ Category added successfully!', type: 'success' });
       }
       resetForm();
-      load();
+      load(selectedStoreId);
     } catch (err: any) {
       const errMsg = err?.response?.data?.message || (editingCategoryId ? 'Failed to update category' : 'Failed to create category');
       setToast({ message: errMsg, type: 'error' });
@@ -117,7 +153,7 @@ export default function CategoriesPage() {
     try {
       await deleteCategory(id);
       setToast({ message: `✅ Deleted category "${name}"`, type: 'success' });
-      load();
+      load(selectedStoreId);
     } catch {
       setToast({ message: 'Failed to delete category', type: 'error' });
     }
@@ -137,6 +173,22 @@ export default function CategoriesPage() {
           </div>
           <div className="card-body">
             <form onSubmit={handleSubmit}>
+              {user?.role === 'superadmin' && (
+                <div className="form-group">
+                  <label className="form-label">Store Association</label>
+                  <select
+                    className="form-input"
+                    value={form.store}
+                    onChange={(e) => setForm({ ...form, store: e.target.value })}
+                  >
+                    <option value="">Global Category (All Stores)</option>
+                    {stores.map((s) => (
+                      <option key={s._id} value={s._id}>{s.name}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
               <div className="form-group">
                 <label className="form-label">Category Name</label>
                 <input
@@ -263,8 +315,21 @@ export default function CategoriesPage() {
 
         {/* Right Side: Categories List */}
         <div className="card">
-          <div className="card-header">
+          <div className="card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <div className="card-title">Existing Categories</div>
+            {user?.role === 'superadmin' && (
+              <select
+                className="form-input"
+                style={{ width: 220, margin: 0 }}
+                value={selectedStoreId}
+                onChange={(e) => setSelectedStoreId(e.target.value)}
+              >
+                <option value="">All Stores (Global)</option>
+                {stores.map((s) => (
+                  <option key={s._id} value={s._id}>{s.name}</option>
+                ))}
+              </select>
+            )}
           </div>
           <div className="card-body" style={{ padding: 0 }}>
             {loading ? (
@@ -289,58 +354,59 @@ export default function CategoriesPage() {
                     }}
                   >
                     <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                      {c.image ? (
-                        <img src={c.image} alt={c.name} style={{ width: 40, height: 40, borderRadius: 8, objectFit: 'cover' }} />
-                      ) : (
-                        <span style={{ fontSize: 24, width: 40, textAlign: 'center' }}>{c.icon}</span>
-                      )}
-                      <div>
-                        <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{c.name}</div>
-                        <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                          ID: {c._id} &nbsp;|&nbsp; Sort Order: {c.sortOrder || 0}
+                        {c.image ? (
+                          <img src={c.image} alt={c.name} style={{ width: 40, height: 40, borderRadius: 8, objectFit: 'cover' }} />
+                        ) : (
+                          <span style={{ fontSize: 24, width: 40, textAlign: 'center' }}>{c.icon}</span>
+                        )}
+                        <div>
+                          <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{c.name}</div>
+                          <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                            ID: {c._id} &nbsp;|&nbsp; Sort Order: {c.sortOrder || 0}
+                            {c.store && ` | Store: ${typeof c.store === 'object' ? c.store.name : c.store}`}
+                          </div>
                         </div>
                       </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                        <button
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => handleStartEdit(c)}
+                          style={{ padding: '6px 12px' }}
+                        >
+                          ✏️ Edit
+                        </button>
+                        <span
+                          onClick={() => handleToggleShowOnApp(c._id, c.showOnApp)}
+                          style={{
+                            fontSize: 12,
+                            padding: '4px 8px',
+                            borderRadius: 4,
+                            backgroundColor: c.showOnApp ? '#f0fdf4' : '#fef2f2',
+                            color: c.showOnApp ? '#166534' : '#991b1b',
+                            border: `1px solid ${c.showOnApp ? '#bbf7d0' : '#fecaca'}`,
+                            cursor: 'pointer',
+                            fontWeight: 600,
+                          }}
+                        >
+                          {c.showOnApp ? '🟢 Visible on App' : '🔴 Hidden on App'}
+                        </span>
+                        <button
+                          className="btn btn-danger btn-sm"
+                          onClick={() => handleDelete(c._id, c.name)}
+                          style={{ padding: '6px 12px' }}
+                        >
+                          🗑️ Delete
+                        </button>
+                      </div>
                     </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                      <button
-                        className="btn btn-secondary btn-sm"
-                        onClick={() => handleStartEdit(c)}
-                        style={{ padding: '6px 12px' }}
-                      >
-                        ✏️ Edit
-                      </button>
-                      <span
-                        onClick={() => handleToggleShowOnApp(c._id, c.showOnApp)}
-                        style={{
-                          fontSize: 12,
-                          padding: '4px 8px',
-                          borderRadius: 4,
-                          backgroundColor: c.showOnApp ? '#f0fdf4' : '#fef2f2',
-                          color: c.showOnApp ? '#166534' : '#991b1b',
-                          border: `1px solid ${c.showOnApp ? '#bbf7d0' : '#fecaca'}`,
-                          cursor: 'pointer',
-                          fontWeight: 600,
-                        }}
-                      >
-                        {c.showOnApp ? '🟢 Visible on App' : '🔴 Hidden on App'}
-                      </span>
-                      <button
-                        className="btn btn-danger btn-sm"
-                        onClick={() => handleDelete(c._id, c.name)}
-                        style={{ padding: '6px 12px' }}
-                      >
-                        🗑️ Delete
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         </div>
-      </div>
 
-      {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
-    </>
-  );
+        {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
+      </>
+    );
 }
