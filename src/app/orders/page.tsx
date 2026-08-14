@@ -4,78 +4,101 @@ import Link from 'next/link';
 import { getOrders, updateOrderStatus, getStores } from '@/services/api';
 import Toast from '@/components/Toast';
 
-// ─── Continuous Alarm that loops for up to 2 minutes ───
-// Returns a stop() function to cancel the alarm early
-function startNewOrderAlarm(): () => void {
-  let stopped = false;
-  let intervalId: ReturnType<typeof setInterval> | null = null;
-  let timeoutId: ReturnType<typeof setTimeout> | null = null;
-
-  function playOneRing() {
-    if (stopped) return;
-    try {
-      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
-      const ctx = new AudioCtx();
-
-      const playTone = (freq: number, harmFreq: number, startTime: number, volume: number) => {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.value = freq;
-        gain.gain.setValueAtTime(volume, startTime);
-        gain.gain.exponentialRampToValueAtTime(0.01, startTime + 0.45);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(startTime);
-        osc.stop(startTime + 0.45);
-
-        // Harmonic overtone
-        const osc2 = ctx.createOscillator();
-        const gain2 = ctx.createGain();
-        osc2.type = 'sine';
-        osc2.frequency.value = harmFreq;
-        gain2.gain.setValueAtTime(volume * 0.35, startTime);
-        gain2.gain.exponentialRampToValueAtTime(0.01, startTime + 0.35);
-        osc2.connect(gain2);
-        gain2.connect(ctx.destination);
-        osc2.start(startTime);
-        osc2.stop(startTime + 0.35);
+// ─── Inline Web Worker for Zero-Throttle Background Polling ───
+function createBackgroundPollingWorker(onTick: () => void): { start: () => void; stop: () => void } {
+  if (typeof window === 'undefined' || typeof Worker === 'undefined') {
+    let timer: any = null;
+    return {
+      start: () => {
+        timer = setInterval(onTick, 10000);
+      },
+      stop: () => {
+        if (timer) clearInterval(timer);
       }
-
-      const now = ctx.currentTime;
-      // DING (high)
-      playTone(830, 1660, now, 0.7);
-      // DONG (low, slightly delayed)
-      playTone(620, 1240, now + 0.3, 0.7);
-    } catch (_) {
-      // AudioContext not supported
-    }
+    };
   }
 
-  // Play first ring immediately
-  playOneRing();
+  try {
+    const workerScript = `
+      let intervalId = null;
+      self.onmessage = function(e) {
+        if (e.data === 'start') {
+          if (intervalId) clearInterval(intervalId);
+          intervalId = setInterval(function() {
+            self.postMessage('tick');
+          }, 10000); // 10s tick in background without OS throttling
+        } else if (e.data === 'stop') {
+          if (intervalId) clearInterval(intervalId);
+          intervalId = null;
+        }
+      };
+    `;
+    const blob = new Blob([workerScript], { type: 'application/javascript' });
+    const workerUrl = URL.createObjectURL(blob);
+    const worker = new Worker(workerUrl);
 
-  // Then repeat every 2 seconds
-  intervalId = setInterval(() => {
-    if (stopped) {
-      if (intervalId) clearInterval(intervalId);
-      return;
-    }
-    playOneRing();
-  }, 2000);
+    worker.onmessage = () => {
+      onTick();
+    };
 
-  // Auto-stop after 2 minutes (120 seconds)
-  timeoutId = setTimeout(() => {
-    stopped = true;
-    if (intervalId) clearInterval(intervalId);
-  }, 120000);
+    return {
+      start: () => worker.postMessage('start'),
+      stop: () => {
+        worker.postMessage('stop');
+        worker.terminate();
+        URL.revokeObjectURL(workerUrl);
+      }
+    };
+  } catch (_) {
+    let timer: any = null;
+    return {
+      start: () => {
+        timer = setInterval(onTick, 10000);
+      },
+      stop: () => {
+        if (timer) clearInterval(timer);
+      }
+    };
+  }
+}
 
-  // Return a stop function
-  return () => {
-    stopped = true;
-    if (intervalId) clearInterval(intervalId);
-    if (timeoutId) clearTimeout(timeoutId);
-  };
+// Show browser system notification + vibration (works even when minimized)
+function sendBrowserNotification(newOrders: Order[]) {
+  if (typeof window === 'undefined') return;
+
+  // Trigger vibration on mobile Android Chrome
+  if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+    try {
+      navigator.vibrate([400, 200, 400, 200, 800]);
+    } catch (_) {}
+  }
+
+  // Browser desktop/mobile notification
+  if ('Notification' in window && Notification.permission === 'granted') {
+    try {
+      const firstOrder = newOrders[0];
+      const count = newOrders.length;
+      const title = count === 1
+        ? `🚨 NEW ORDER RECEIVED: ₹${firstOrder.totalAmount}`
+        : `🚨 ${count} NEW ORDERS RECEIVED!`;
+
+      const body = count === 1
+        ? `👤 ${firstOrder.customerName || 'Guest'} (${firstOrder.mobile})\nOrder #${firstOrder._id.slice(-6).toUpperCase()} · ₹${firstOrder.totalAmount}`
+        : `${count} orders waiting! Total: ₹${newOrders.reduce((sum, o) => sum + o.totalAmount, 0)}`;
+
+      const notif = new Notification(title, {
+        body,
+        icon: '/favicon.ico',
+        tag: 'order-' + firstOrder._id,
+        requireInteraction: true,
+      });
+
+      notif.onclick = () => {
+        window.focus();
+        notif.close();
+      };
+    } catch (_) {}
+  }
 }
 
 // ─── CSS keyframes for bell animation (injected once) ───
@@ -135,7 +158,6 @@ interface Store {
 
 interface NewOrderPopupData {
   orders: Order[];
-  stopAlarm: () => void;
 }
 
 const STATUS_OPTIONS = [
@@ -158,9 +180,133 @@ export default function OrdersPage() {
   const [user, setUser] = useState<any>(null);
   const [selectedStoreId, setSelectedStoreId] = useState('');
   const [newOrderPopup, setNewOrderPopup] = useState<NewOrderPopupData | null>(null);
+  const [notificationPermission, setNotificationPermission] = useState<string>('default');
+  const [isPlayingTestSound, setIsPlayingTestSound] = useState(false);
+  const [isAudioUnlocked, setIsAudioUnlocked] = useState(false);
 
-  // Inject CSS animations on mount
-  useEffect(() => { injectAlarmStyles(); }, []);
+  // Persistent DOM audio reference (reused & pre-blessed for background play)
+  const alarmAudioRef = useRef<HTMLAudioElement | null>(null);
+
+  // Inject CSS animations on mount & check notification permissions
+  useEffect(() => {
+    injectAlarmStyles();
+    if (typeof window !== 'undefined' && 'Notification' in window) {
+      setNotificationPermission(Notification.permission);
+    }
+  }, []);
+
+  // Unlock and pre-warm audio element + request notification permissions
+  const unlockAudioAndAlerts = useCallback(() => {
+    // 1. Request notification permission
+    if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission !== 'granted') {
+      Notification.requestPermission().then((permission) => {
+        setNotificationPermission(permission);
+        if (permission === 'granted') {
+          setToast({ message: '🔔 Notifications & Background Sound Activated!', type: 'success' });
+        }
+      });
+    }
+
+    // 2. Mark audio as unlocked
+    setIsAudioUnlocked(true);
+  }, []);
+
+  const alarmAutoStopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const testTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Start continuous alarm sound (plays for 40 seconds)
+  const playAlarmSound = useCallback(() => {
+    try {
+      if (alarmAutoStopTimerRef.current) {
+        clearTimeout(alarmAutoStopTimerRef.current);
+      }
+
+      if (alarmAudioRef.current) {
+        const audio = alarmAudioRef.current;
+        audio.currentTime = 0;
+        audio.volume = 1.0;
+        audio.loop = true;
+        const p = audio.play();
+        if (p !== undefined) {
+          p.catch((err) => {
+            console.log('DOM audio play error, trying fallback:', err);
+            const fallback = new Audio('/order_ring.mp3');
+            fallback.loop = true;
+            fallback.volume = 1.0;
+            fallback.play().catch(() => {});
+          });
+        }
+      }
+
+      // Automatically stop ringing after 40 seconds
+      alarmAutoStopTimerRef.current = setTimeout(() => {
+        if (alarmAudioRef.current) {
+          try {
+            alarmAudioRef.current.pause();
+            alarmAudioRef.current.currentTime = 0;
+          } catch (_) {}
+        }
+      }, 40000);
+    } catch (_) {}
+  }, []);
+
+  // Stop continuous alarm sound
+  const stopAlarmSound = useCallback(() => {
+    if (alarmAutoStopTimerRef.current) {
+      clearTimeout(alarmAutoStopTimerRef.current);
+      alarmAutoStopTimerRef.current = null;
+    }
+    if (testTimerRef.current) {
+      clearTimeout(testTimerRef.current);
+      testTimerRef.current = null;
+    }
+    if (alarmAudioRef.current) {
+      try {
+        alarmAudioRef.current.pause();
+        alarmAudioRef.current.currentTime = 0;
+      } catch (_) {}
+    }
+    setIsPlayingTestSound(false);
+  }, []);
+
+  // Play a 40-second test of the ringtone (or click again to stop)
+  const testPremiumSound = () => {
+    if (isPlayingTestSound) {
+      stopAlarmSound();
+      return;
+    }
+
+    setIsPlayingTestSound(true);
+    unlockAudioAndAlerts();
+
+    try {
+      if (alarmAudioRef.current) {
+        const audio = alarmAudioRef.current;
+        audio.currentTime = 0;
+        audio.volume = 1.0;
+        audio.loop = true;
+        
+        const p = audio.play();
+        if (p !== undefined) {
+          p.catch((err) => {
+            console.log('Testing fallback audio path:', err);
+            const fallback = new Audio('/sounds/order_ring.mp3');
+            fallback.volume = 1.0;
+            fallback.loop = true;
+            fallback.play().catch(console.error);
+          });
+        }
+
+        // Play for full 40 seconds
+        testTimerRef.current = setTimeout(() => {
+          stopAlarmSound();
+        }, 40000);
+      }
+    } catch (e) {
+      console.error('Audio test failed:', e);
+      setIsPlayingTestSound(false);
+    }
+  };
 
   // 1. Resolve Auth user & stores
   useEffect(() => {
@@ -206,12 +352,11 @@ export default function OrdersPage() {
     load(selectedStoreId);
   }, [user, selectedStoreId, load]);
 
-  // 3. Auto-refresh every 30s + alarm popup on new orders
+  // 3. Auto-refresh + alarm popup on new orders (active in background/minimized)
   const knownOrderIdsRef = useRef<Set<string>>(new Set());
   const initialLoadDoneRef = useRef(false);
   const selectedStoreIdRef = useRef(selectedStoreId);
   selectedStoreIdRef.current = selectedStoreId;
-  const alarmStopRef = useRef<(() => void) | null>(null);
 
   // Seed known IDs after initial load
   useEffect(() => {
@@ -223,20 +368,17 @@ export default function OrdersPage() {
 
   // Dismiss popup & stop alarm
   const dismissPopup = useCallback(() => {
-    if (alarmStopRef.current) {
-      alarmStopRef.current();
-      alarmStopRef.current = null;
-    }
+    stopAlarmSound();
     setNewOrderPopup(null);
-  }, []);
+  }, [stopAlarmSound]);
 
-  // Auto-dismiss popup after 2 minutes
+  // Auto-dismiss popup and stop ringing after 40 seconds
   const popupTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     if (newOrderPopup) {
       popupTimerRef.current = setTimeout(() => {
         dismissPopup();
-      }, 120000); // 2 minutes
+      }, 40000); // 40 seconds
       return () => {
         if (popupTimerRef.current) clearTimeout(popupTimerRef.current);
       };
@@ -257,13 +399,14 @@ export default function OrdersPage() {
         // Detect new orders
         const newOrders = sorted.filter((o) => !knownOrderIdsRef.current.has(o._id));
         if (newOrders.length > 0) {
-          // Stop any existing alarm first
-          if (alarmStopRef.current) alarmStopRef.current();
+          // Play continuous alarm on persistent blessed audio element
+          playAlarmSound();
 
-          // Start continuous alarm & show popup
-          const stopFn = startNewOrderAlarm();
-          alarmStopRef.current = stopFn;
-          setNewOrderPopup({ orders: newOrders, stopAlarm: stopFn });
+          // Show popup
+          setNewOrderPopup({ orders: newOrders });
+
+          // Send system notification & vibration for background/minimized tabs
+          sendBrowserNotification(newOrders);
         }
 
         // Update known IDs & orders list
@@ -271,34 +414,53 @@ export default function OrdersPage() {
         setOrders(sorted);
       })
       .catch(() => {});
-  }, []);
+  }, [playAlarmSound]);
 
-  // 30-second polling interval
+  // Unthrottled Web Worker Background Polling (runs constantly even when minimized)
   useEffect(() => {
     if (user === null) return;
 
-    const interval = setInterval(() => {
-      if (document.hidden) return;
+    const worker = createBackgroundPollingWorker(() => {
       pollForNewOrders();
-    }, 30000);
+    });
+    worker.start();
 
+    // Also poll immediately upon refocusing the tab
     const handleVisibility = () => {
-      if (!document.hidden) pollForNewOrders();
+      if (!document.hidden) {
+        pollForNewOrders();
+      }
     };
     document.addEventListener('visibilitychange', handleVisibility);
 
     return () => {
-      clearInterval(interval);
+      worker.stop();
       document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, [user, pollForNewOrders]);
 
+  // Unlock audio on first user touch/click anywhere on page
+  useEffect(() => {
+    const handleFirstInteraction = () => {
+      unlockAudioAndAlerts();
+      window.removeEventListener('click', handleFirstInteraction);
+      window.removeEventListener('touchstart', handleFirstInteraction);
+    };
+    window.addEventListener('click', handleFirstInteraction);
+    window.addEventListener('touchstart', handleFirstInteraction);
+
+    return () => {
+      window.removeEventListener('click', handleFirstInteraction);
+      window.removeEventListener('touchstart', handleFirstInteraction);
+    };
+  }, [unlockAudioAndAlerts]);
+
   // Cleanup alarm on unmount
   useEffect(() => {
     return () => {
-      if (alarmStopRef.current) alarmStopRef.current();
+      stopAlarmSound();
     };
-  }, []);
+  }, [stopAlarmSound]);
 
   const handleStatusChange = async (id: string, status: string) => {
     setUpdating(id);
@@ -338,6 +500,60 @@ export default function OrdersPage() {
 
   return (
     <>
+      {/* Persistent HTML Audio Element for Background Ringtone */}
+      <audio
+        ref={alarmAudioRef}
+        src="/order_ring.mp3"
+        preload="auto"
+        style={{ display: 'none' }}
+      >
+        <source src="/order_ring.mp3" type="audio/mpeg" />
+        <source src="/sounds/order_ring.mp3" type="audio/mpeg" />
+      </audio>
+
+      {/* Background Sound & Notification Notice (shown if not yet activated on mobile/desktop) */}
+      {!isAudioUnlocked && notificationPermission !== 'granted' && (
+        <div
+          onClick={unlockAudioAndAlerts}
+          style={{
+            background: 'linear-gradient(90deg, rgba(239, 68, 68, 0.2), rgba(245, 158, 11, 0.2))',
+            borderBottom: '1px solid rgba(245, 158, 11, 0.4)',
+            padding: '10px 16px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            fontSize: 13,
+            color: '#fbbf24',
+            cursor: 'pointer',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <span>🔔</span>
+            <span>
+              <strong>Enable Background Ringtone:</strong> Tap here once to allow the browser to ring and notify you when minimized.
+            </span>
+          </div>
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              unlockAudioAndAlerts();
+            }}
+            style={{
+              padding: '4px 12px',
+              borderRadius: 6,
+              background: '#f59e0b',
+              color: '#000',
+              border: 'none',
+              fontWeight: 700,
+              fontSize: 12,
+              cursor: 'pointer',
+            }}
+          >
+            Activate Alerts
+          </button>
+        </div>
+      )}
+
       <div className="topbar" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <div className="topbar-title">Orders</div>
@@ -345,6 +561,32 @@ export default function OrdersPage() {
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          {/* Sound & Notifications Alert Status Button */}
+          <button
+            onClick={testPremiumSound}
+            title={isPlayingTestSound ? 'Click to stop ringtone' : 'Click to test 40-second order ringtone and enable background alerts'}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '8px 14px',
+              borderRadius: 10,
+              fontSize: 12,
+              fontWeight: 600,
+              cursor: 'pointer',
+              border: isPlayingTestSound ? '1px solid rgba(239, 68, 68, 0.6)' : notificationPermission === 'granted' ? '1px solid rgba(16, 185, 129, 0.4)' : '1px solid rgba(245, 158, 11, 0.4)',
+              background: isPlayingTestSound ? 'rgba(239, 68, 68, 0.2)' : notificationPermission === 'granted' ? 'rgba(16, 185, 129, 0.12)' : 'rgba(245, 158, 11, 0.12)',
+              color: isPlayingTestSound ? '#ef4444' : notificationPermission === 'granted' ? '#10b981' : '#f59e0b',
+              transition: 'all 0.2s ease',
+            }}
+          >
+            <span>{isPlayingTestSound ? '🔊' : '🔔'}</span>
+            <span>{isPlayingTestSound ? 'Playing Ringtone (40s)... Click to Stop' : notificationPermission === 'granted' ? 'Alerts: Active' : 'Enable Alerts'}</span>
+            <span style={{ fontSize: 10, opacity: 0.8, marginLeft: 2, background: 'rgba(0,0,0,0.2)', padding: '2px 5px', borderRadius: 4 }}>
+              {isPlayingTestSound ? 'Stop' : 'Test 40s'}
+            </span>
+          </button>
+
           {user?.role === 'superadmin' && (
             <select
               value={selectedStoreId}
