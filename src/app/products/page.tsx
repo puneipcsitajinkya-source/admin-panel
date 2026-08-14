@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { getProducts, deleteProduct, getCategories, getStores } from '@/services/api';
 import Toast from '@/components/Toast';
@@ -93,6 +93,31 @@ export default function ProductsPage() {
       .finally(() => setLoading(false));
   }, []);
 
+  // Scroll to a specific product after returning from add/edit
+  const scrollDoneRef = useRef(false);
+  useEffect(() => {
+    if (loading || products.length === 0) return;
+    const targetId = sessionStorage.getItem('scrollToProductId');
+    if (targetId && !scrollDoneRef.current) {
+      scrollDoneRef.current = true;
+      sessionStorage.removeItem('scrollToProductId');
+      // Small delay to ensure DOM is rendered
+      setTimeout(() => {
+        const el = document.getElementById(`product-${targetId}`);
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          // Add a brief highlight effect
+          el.style.outline = '2px solid var(--primary)';
+          el.style.outlineOffset = '4px';
+          el.style.transition = 'outline-color 2s ease';
+          setTimeout(() => {
+            el.style.outlineColor = 'transparent';
+          }, 2000);
+        }
+      }, 300);
+    }
+  }, [loading, products]);
+
   // 2. Fetch products when user context or selectedStoreId changes
   useEffect(() => {
     if (user === null) return;
@@ -109,6 +134,7 @@ export default function ProductsPage() {
       await deleteProduct(id);
       setToast({ message: `"${name}" deleted`, type: 'success' });
       load(search, selectedStoreId);
+      router.refresh();
     } catch {
       setToast({ message: 'Failed to delete product', type: 'error' });
     }
@@ -199,7 +225,7 @@ export default function ProductsPage() {
         ) : (
           <div className="product-grid">
             {products.map((product) => (
-              <div key={product._id} className="product-card">
+              <div key={product._id} id={`product-${product._id}`} className="product-card">
                 {product.image ? (
                   <img src={product.image} alt={product.name?.en} className="product-card-img" />
                 ) : (

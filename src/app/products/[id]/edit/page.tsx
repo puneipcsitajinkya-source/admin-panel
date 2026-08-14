@@ -125,7 +125,7 @@ export default function EditProductPage() {
         store: form.store || undefined,
       });
       setToast({ message: 'Product updated!', type: 'success' });
-      setTimeout(() => router.push('/products'), 1000);
+      setTimeout(() => { sessionStorage.setItem('scrollToProductId', id); router.back(); router.refresh(); }, 1000);
     } catch {
       setToast({ message: 'Failed to update product', type: 'error' });
     } finally {

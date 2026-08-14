@@ -87,7 +87,7 @@ export default function AddProductPage() {
     setLoading(true);
     const filteredImages = form.images.filter((img) => img.trim() !== '');
     try {
-      await createProduct({
+      const res = await createProduct({
         name: {
           en: form.nameEn,
           mr: form.nameMr,
@@ -105,8 +105,9 @@ export default function AddProductPage() {
         inStock: form.inStock,
         store: form.store || undefined,
       });
+      const newId = res.data?._id || res.data?.data?._id;
       setToast({ message: 'Product added successfully!', type: 'success' });
-      setTimeout(() => router.push('/products'), 1000);
+      setTimeout(() => { if (newId) sessionStorage.setItem('scrollToProductId', newId); router.back(); router.refresh(); }, 1000);
     } catch {
       setToast({ message: 'Failed to add product', type: 'error' });
     } finally {
