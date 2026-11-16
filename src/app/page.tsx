@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { getOrderStats, getProductStats, getOrders, getStores } from '@/services/api';
 
 interface Stats {
@@ -64,23 +65,32 @@ export default function DashboardPage() {
     setLoading(true);
     const params: any = selectedStoreId ? { store: selectedStoreId } : undefined;
 
-    Promise.all([
+    Promise.allSettled([
       getOrderStats(params),
       getProductStats(params),
       getOrders(params),
     ])
       .then(([orderRes, productRes, ordersRes]) => {
+        const orderData = orderRes.status === 'fulfilled' ? orderRes.value.data : null;
+        const productData = productRes.status === 'fulfilled' ? productRes.value.data : null;
+        const ordersData = ordersRes.status === 'fulfilled' ? ordersRes.value.data : null;
+
+        // Log any failures for debugging
+        if (orderRes.status === 'rejected') console.error('Failed to fetch order stats:', orderRes.reason);
+        if (productRes.status === 'rejected') console.error('Failed to fetch product stats:', productRes.reason);
+        if (ordersRes.status === 'rejected') console.error('Failed to fetch orders:', ordersRes.reason);
+
         setStats({
-          products: productRes.data.total,
-          orders: orderRes.data.total,
-          pending: orderRes.data.pending,
-          delivered: orderRes.data.delivered,
-          confirmed: orderRes.data.confirmed,
-          outForDelivery: orderRes.data.outForDelivery,
-          totalRevenue: orderRes.data.totalRevenue || 0,
-          deliveredRevenue: orderRes.data.deliveredRevenue || 0,
+          products: productData?.total ?? 0,
+          orders: orderData?.total ?? 0,
+          pending: orderData?.pending ?? 0,
+          delivered: orderData?.delivered ?? 0,
+          confirmed: orderData?.confirmed ?? 0,
+          outForDelivery: orderData?.outForDelivery ?? 0,
+          totalRevenue: orderData?.totalRevenue ?? 0,
+          deliveredRevenue: orderData?.deliveredRevenue ?? 0,
         });
-        setRecentOrders(ordersRes.data.slice(0, 8));
+        setRecentOrders(ordersData ? ordersData.slice(0, 8) : []);
       })
       .catch(console.error)
       .finally(() => setLoading(false));
@@ -143,6 +153,25 @@ export default function DashboardPage() {
               🏪 {user.store?.name || 'My Store'}
             </span>
           )}
+
+          <Link
+            href="/reports"
+            style={{
+              background: 'var(--accent-glow)',
+              border: '1px solid rgba(168, 85, 247, 0.3)',
+              color: 'var(--accent)',
+              padding: '6px 12px',
+              fontSize: 12,
+              fontWeight: 700,
+              borderRadius: 8,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+              textDecoration: 'none'
+            }}
+          >
+            📈 Category Sales Report
+          </Link>
 
           <span className="topbar-badge">🟢 Live</span>
         </div>

@@ -20,6 +20,23 @@ api.interceptors.request.use((config) => {
   return Promise.reject(error);
 });
 
+// Response interceptor to handle 401 (expired/invalid token)
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (
+      error.response?.status === 401 &&
+      typeof window !== 'undefined' &&
+      !window.location.pathname.includes('/login')
+    ) {
+      localStorage.removeItem('auth_token');
+      localStorage.removeItem('auth_user');
+      window.location.href = '/login';
+    }
+    return Promise.reject(error);
+  }
+);
+
 // Auth
 export const login = (data: object) => api.post('/auth/login', data);
 
@@ -51,11 +68,15 @@ export const getOrder = (id: string) => api.get(`/orders/${id}`);
 export const updateOrderStatus = (id: string, status: string) =>
   api.patch(`/orders/${id}/status`, { status });
 export const getOrderStats = (params?: any) => api.get('/orders/stats', { params });
+export const getCategorySalesReport = (params?: any) => api.get('/orders/reports/category-sales', { params });
 
 // Categories
 export const getCategories = (params?: any) => api.get('/categories', { params });
-export const createCategory = (data: { name: string; icon?: string; showOnApp?: boolean; image?: string; images?: string[]; sortOrder?: number; store?: string }) => api.post('/categories', data);
-export const updateCategory = (id: string, data: { name?: string; icon?: string; showOnApp?: boolean; image?: string; images?: string[]; sortOrder?: number; store?: string }) =>
+export const getMainCategories = (params?: any) => api.get('/categories/main-categories', { params });
+export const updateMainCategoryIcon = (data: { mainCategory: string; icon: string; store?: string }) =>
+  api.patch('/categories/main-category-icon', data);
+export const createCategory = (data: { name: string; icon?: string; showOnApp?: boolean; image?: string; images?: string[]; sortOrder?: number; store?: string; mainCategory?: string; mainCategoryIcon?: string }) => api.post('/categories', data);
+export const updateCategory = (id: string, data: { name?: string; icon?: string; showOnApp?: boolean; image?: string; images?: string[]; sortOrder?: number; store?: string; mainCategory?: string; mainCategoryIcon?: string }) =>
   api.patch(`/categories/${id}`, data);
 export const deleteCategory = (id: string) => api.delete(`/categories/${id}`);
 
