@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { useRouter, useParams } from 'next/navigation';
-import { getCategories, API_BASE, getStores } from '@/services/api';
+import { getCategories, API_BASE, getStores, getSubcategory, updateSubcategory } from '@/services/api';
 import Toast from '@/components/Toast';
 
 interface Category {
@@ -80,9 +80,8 @@ export default function EditSubcategoryPage() {
   useEffect(() => {
     const loadSubcategory = async () => {
       try {
-        const response = await fetch(`${API_BASE}/subcategories/${id}`);
-        if (!response.ok) throw new Error('Subcategory not found');
-        const subcategory: any = await response.json();
+        const response = await getSubcategory(id);
+        const subcategory: any = response.data;
 
         const parentCategoryId = typeof subcategory.parentCategoryId === 'string'
           ? subcategory.parentCategoryId
@@ -137,22 +136,17 @@ export default function EditSubcategoryPage() {
     const filteredImages = form.images.filter((img) => img.trim() !== '');
     setLoading(true);
     try {
-      const response = await fetch(`${API_BASE}/subcategories/${id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          parentCategoryId: form.parentCategoryId,
-          name: form.name.trim(),
-          icon: form.icon.trim() || undefined,
-          image: filteredImages[0] || undefined,
-          images: filteredImages,
-          sortOrder: form.sortOrder ? Number(form.sortOrder) : undefined,
-          showOnApp: form.showOnApp,
-          store: form.store || undefined,
-        }),
+      await updateSubcategory(id, {
+        parentCategoryId: form.parentCategoryId,
+        name: form.name.trim(),
+        icon: form.icon.trim() || undefined,
+        image: filteredImages[0] || undefined,
+        images: filteredImages,
+        sortOrder: form.sortOrder ? Number(form.sortOrder) : undefined,
+        showOnApp: form.showOnApp,
+        store: form.store || undefined,
       });
 
-      if (!response.ok) throw new Error('Failed to update');
       setToast({ message: 'Subcategory updated!', type: 'success' });
       setTimeout(() => router.push('/subcategories'), 1000);
     } catch {

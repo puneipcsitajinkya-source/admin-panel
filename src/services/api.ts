@@ -82,8 +82,9 @@ export const deleteCategory = (id: string) => api.delete(`/categories/${id}`);
 
 // Subcategories
 export const getSubcategories = (categoryId?: string, storeId?: string) => api.get('/subcategories', { params: { categoryId, store: storeId } });
+export const getSubcategory = (id: string) => api.get(`/subcategories/${id}`);
 export const createSubcategory = (data: { parentCategoryId: string; name: string; icon?: string; image?: string; images?: string[]; sortOrder?: number; showOnApp?: boolean; store?: string }) => api.post('/subcategories', data);
-export const updateSubcategory = (id: string, data: { name?: string; icon?: string; image?: string; sortOrder?: number; showOnApp?: boolean; store?: string }) => api.patch(`/subcategories/${id}`, data);
+export const updateSubcategory = (id: string, data: { parentCategoryId?: string; name?: string; icon?: string; image?: string; images?: string[]; sortOrder?: number; showOnApp?: boolean; store?: string }) => api.patch(`/subcategories/${id}`, data);
 export const deleteSubcategory = (id: string) => api.delete(`/subcategories/${id}`);
 
 // Settings
