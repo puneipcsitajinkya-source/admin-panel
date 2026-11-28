@@ -123,7 +123,18 @@ export default function CategorySalesReportPage() {
             setSelectedStoreId(sid || '');
           } else if (parsed.role === 'superadmin') {
             getStores()
-              .then((res) => setStores(res.data || []))
+              .then((res) => {
+                const storeList = res.data || [];
+                setStores(storeList);
+                const savedStore = localStorage.getItem('admin_selected_store');
+                const defaultStore = (savedStore && storeList.some((s: any) => s._id === savedStore))
+                  ? savedStore
+                  : (storeList[0]?._id || '');
+                setSelectedStoreId(defaultStore);
+                if (defaultStore && typeof window !== 'undefined') {
+                  localStorage.setItem('admin_selected_store', defaultStore);
+                }
+              })
               .catch(console.error);
           }
         } catch (e) {
@@ -367,7 +378,12 @@ export default function CategorySalesReportPage() {
               {isSuperadmin ? (
                 <select
                   value={selectedStoreId}
-                  onChange={(e) => setSelectedStoreId(e.target.value)}
+                  onChange={(e) => {
+                    setSelectedStoreId(e.target.value);
+                    if (typeof window !== 'undefined') {
+                      localStorage.setItem('admin_selected_store', e.target.value);
+                    }
+                  }}
                   style={{
                     background: 'var(--bg-secondary)',
                     border: '1px solid var(--accent)',
@@ -380,7 +396,6 @@ export default function CategorySalesReportPage() {
                     minWidth: 180,
                   }}
                 >
-                  <option value="">🌐 All Stores (Combined)</option>
                   {stores.map((s) => (
                     <option key={s._id} value={s._id}>
                       🏪 {s.name}

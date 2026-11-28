@@ -128,7 +128,7 @@ export default function CategoriesPage() {
   const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null);
   const [selectedMainCategoryFilter, setSelectedMainCategoryFilter] = useState('');
   const [iconPickerTarget, setIconPickerTarget] = useState<{
-    type: 'tab' | 'formCategory' | 'formMain' | 'addModal';
+    type: 'tab' | 'formCategory' | 'formMain' | 'addModal' | 'renameModal';
     tabName?: string;
   } | null>(null);
 
@@ -160,6 +160,13 @@ export default function CategoriesPage() {
   } | null>(null);
   const [addingTab, setAddingTab] = useState(false);
 
+  const [renameModal, setRenameModal] = useState<{
+    oldName: string;
+    newName: string;
+    icon: string;
+  } | null>(null);
+  const [renamingTab, setRenamingTab] = useState(false);
+
   const handleIconSelected = (iconName: string) => {
     if (!iconPickerTarget) return;
     if (iconPickerTarget.type === 'tab' && iconPickerTarget.tabName) {
@@ -170,6 +177,8 @@ export default function CategoriesPage() {
       setForm((prev) => ({ ...prev, icon: iconName }));
     } else if (iconPickerTarget.type === 'addModal') {
       setAddModal((prev) => (prev ? { ...prev, icon: iconName } : null));
+    } else if (iconPickerTarget.type === 'renameModal') {
+      setRenameModal((prev) => (prev ? { ...prev, icon: iconName } : null));
     }
     setIconPickerTarget(null);
   };
@@ -222,6 +231,24 @@ export default function CategoriesPage() {
           }
         });
 
+        // Include custom main category tabs created by admin
+        const customMains: { name: string; icon: string }[] = (() => {
+          if (typeof window !== 'undefined') {
+            try {
+              const stored = localStorage.getItem('custom_main_categories');
+              return stored ? JSON.parse(stored) : [];
+            } catch {
+              return [];
+            }
+          }
+          return [];
+        })();
+        customMains.forEach((cm) => {
+          if (!activeDeleted.includes(cm.name) && !tabMap.has(cm.name)) {
+            tabMap.set(cm.name, { icon: cm.icon || 'basket-shopping', count: 0 });
+          }
+        });
+
         catList.forEach((c: Category) => {
           const main = (c.mainCategory || 'Grocery & Kitchen').trim();
           if (activeDeleted.includes(main)) return; // Don't show deleted tabs
@@ -269,7 +296,19 @@ export default function CategoriesPage() {
             setSelectedStoreId(storeId || '');
             setForm((prev) => ({ ...prev, store: storeId || '' }));
           } else if (parsed.role === 'superadmin') {
-            getStores().then((res) => setStores(res.data)).catch(console.error);
+            getStores().then((res) => {
+              const storeList = res.data || [];
+              setStores(storeList);
+              const savedStore = localStorage.getItem('admin_selected_store');
+              const defaultStore = (savedStore && storeList.some((s: any) => s._id === savedStore))
+                ? savedStore
+                : (storeList[0]?._id || '');
+              setSelectedStoreId(defaultStore);
+              setForm((prev) => ({ ...prev, store: defaultStore }));
+              if (defaultStore && typeof window !== 'undefined') {
+                localStorage.setItem('admin_selected_store', defaultStore);
+              }
+            }).catch(console.error);
           }
         } catch (e) {
           console.error(e);
@@ -425,6 +464,18 @@ export default function CategoriesPage() {
       );
       setTabIconEdits((prev) => ({ ...prev, [tabName]: newIcon }));
 
+      // Also update custom_main_categories if this was a custom tab
+      if (typeof window !== 'undefined') {
+        try {
+          const stored = localStorage.getItem('custom_main_categories');
+          const customList: { name: string; icon: string }[] = stored ? JSON.parse(stored) : [];
+          const updatedCustom = customList.map((c) =>
+            c.name.toLowerCase() === tabName.toLowerCase() ? { ...c, icon: newIcon } : c
+          );
+          localStorage.setItem('custom_main_categories', JSON.stringify(updatedCustom));
+        } catch {}
+      }
+
       setToast({
         message: `✅ Icon updated for "${tabName}" to "${newIcon}"! (${count} categories synced)`,
         type: 'success',
@@ -513,6 +564,19 @@ export default function CategoriesPage() {
 
       // Remove from mainTabs immediately in state
       setMainTabs((prev) => prev.filter((t) => t.name !== tabName));
+
+      // Remove from custom_main_categories in localStorage if present
+      if (typeof window !== 'undefined') {
+        try {
+          const stored = localStorage.getItem('custom_main_categories');
+          const customList: { name: string; icon: string }[] = stored ? JSON.parse(stored) : [];
+          const updatedCustom = customList.filter(
+            (c) => c.name.toLowerCase() !== tabName.toLowerCase()
+          );
+          localStorage.setItem('custom_main_categories', JSON.stringify(updatedCustom));
+        } catch {}
+      }
+
       setDeleteModal(null);
       setToast({
         message:
@@ -557,6 +621,21 @@ export default function CategoriesPage() {
         console.warn(e);
       }
 
+      // Persist to custom_main_categories in localStorage
+      if (typeof window !== 'undefined') {
+        try {
+          const stored = localStorage.getItem('custom_main_categories');
+          const customList: { name: string; icon: string }[] = stored ? JSON.parse(stored) : [];
+          const updatedCustom = [
+            ...customList.filter((c) => c.name.toLowerCase() !== trimmedName.toLowerCase()),
+            { name: trimmedName, icon: trimmedIcon },
+          ];
+          localStorage.setItem('custom_main_categories', JSON.stringify(updatedCustom));
+        } catch (e) {
+          console.warn('Failed to save custom main category to localStorage:', e);
+        }
+      }
+
       setMainTabs((prev) => {
         const exists = prev.some((t) => t.name.toLowerCase() === trimmedName.toLowerCase());
         if (exists) {
@@ -568,6 +647,13 @@ export default function CategoriesPage() {
       });
       setTabIconEdits((prev) => ({ ...prev, [trimmedName]: trimmedIcon }));
 
+      // Auto-select the newly added main category in the Add Category form
+      setForm((prev) => ({
+        ...prev,
+        mainCategory: trimmedName,
+        mainCategoryIcon: trimmedIcon,
+      }));
+
       setAddModal(null);
       setToast({ message: `✅ Added main category tab "${trimmedName}"!`, type: 'success' });
       load(selectedStoreId);
@@ -576,6 +662,147 @@ export default function CategoriesPage() {
       setToast({ message: 'Failed to add main category', type: 'error' });
     } finally {
       setAddingTab(false);
+    }
+  };
+
+  const handleConfirmRenameMainCategory = async () => {
+    if (!renameModal) return;
+    const oldName = renameModal.oldName.trim();
+    const newName = renameModal.newName.trim();
+    const newIcon = (renameModal.icon || tabIconEdits[oldName] || 'basket-shopping').trim();
+
+    if (!newName) {
+      setToast({ message: 'Main category name cannot be empty', type: 'error' });
+      return;
+    }
+
+    if (oldName.toLowerCase() === newName.toLowerCase() && (tabIconEdits[oldName] || '') === newIcon) {
+      setRenameModal(null);
+      return;
+    }
+
+    setRenamingTab(true);
+    try {
+      // Find matching categories in current state view
+      let matching = categories.filter(
+        (c) => (c.mainCategory || 'Grocery & Kitchen').trim().toLowerCase() === oldName.toLowerCase()
+      );
+
+      // Fetch full category list to ensure all matching categories across all stores are updated
+      try {
+        const allRes = await getCategories();
+        const allMatching = (allRes.data || []).filter(
+          (c: Category) => (c.mainCategory || 'Grocery & Kitchen').trim().toLowerCase() === oldName.toLowerCase()
+        );
+        if (allMatching.length > matching.length) {
+          matching = allMatching;
+        }
+      } catch (fetchErr) {
+        console.warn('Could not fetch all categories for rename:', fetchErr);
+      }
+
+      if (matching.length > 0) {
+        await Promise.all(
+          matching.map((c) =>
+            updateCategory(c._id, {
+              mainCategory: newName,
+              mainCategoryIcon: newIcon,
+            })
+          )
+        );
+      }
+
+      // Also try updateMainCategoryIcon if available for bulk icon sync
+      try {
+        await updateMainCategoryIcon({
+          mainCategory: newName,
+          icon: newIcon,
+          store: selectedStoreId || undefined,
+        });
+      } catch {}
+
+      // Update custom_main_categories in localStorage
+      if (typeof window !== 'undefined') {
+        try {
+          const stored = localStorage.getItem('custom_main_categories');
+          const customList: { name: string; icon: string }[] = stored ? JSON.parse(stored) : [];
+          const updatedCustom = customList.map((c) =>
+            c.name.toLowerCase() === oldName.toLowerCase()
+              ? { name: newName, icon: newIcon }
+              : c
+          );
+          if (!customList.some((c) => c.name.toLowerCase() === newName.toLowerCase())) {
+            updatedCustom.push({ name: newName, icon: newIcon });
+          }
+          localStorage.setItem('custom_main_categories', JSON.stringify(updatedCustom));
+        } catch (e) {
+          console.warn('Failed to update custom_main_categories:', e);
+        }
+
+        // If oldName was in PRESET_MAIN_CATEGORIES, mark oldName as deleted so the old preset doesn't reappear as duplicate
+        const isPreset = PRESET_MAIN_CATEGORIES.some((p) => p.name.toLowerCase() === oldName.toLowerCase());
+        if (isPreset) {
+          const updatedDeleted = Array.from(new Set([...deletedMainCategories, oldName]));
+          setDeletedMainCategories(updatedDeleted);
+          localStorage.setItem('deleted_main_categories', JSON.stringify(updatedDeleted));
+          try {
+            const params = selectedStoreId ? { store: selectedStoreId } : undefined;
+            await updateSettings({ deletedMainCategories: updatedDeleted }, params);
+          } catch (e) {
+            console.warn('Could not persist deletedMainCategories to backend:', e);
+          }
+        }
+      }
+
+      // Update in-memory state immediately
+      setMainTabs((prev) => {
+        const hasNew = prev.some((t) => t.name.toLowerCase() === newName.toLowerCase());
+        if (hasNew) {
+          return prev
+            .filter((t) => t.name.toLowerCase() !== oldName.toLowerCase())
+            .map((t) =>
+              t.name.toLowerCase() === newName.toLowerCase()
+                ? { ...t, icon: newIcon, count: t.count + matching.length }
+                : t
+            );
+        }
+        return prev.map((t) =>
+          t.name.toLowerCase() === oldName.toLowerCase()
+            ? { ...t, name: newName, icon: newIcon }
+            : t
+        );
+      });
+
+      setTabIconEdits((prev) => {
+        const next = { ...prev };
+        delete next[oldName];
+        next[newName] = newIcon;
+        return next;
+      });
+
+      // Update form if it was pointing to oldName
+      setForm((prev) =>
+        prev.mainCategory.toLowerCase() === oldName.toLowerCase()
+          ? { ...prev, mainCategory: newName, mainCategoryIcon: newIcon }
+          : prev
+      );
+
+      // Update filter if oldName was selected
+      if (selectedMainCategoryFilter.toLowerCase() === oldName.toLowerCase()) {
+        setSelectedMainCategoryFilter(newName);
+      }
+
+      setRenameModal(null);
+      setToast({
+        message: `✅ Renamed "${oldName}" to "${newName}" (${matching.length} categories updated)!`,
+        type: 'success',
+      });
+      load(selectedStoreId);
+    } catch (err: any) {
+      console.error(err);
+      setToast({ message: 'Failed to rename main category', type: 'error' });
+    } finally {
+      setRenamingTab(false);
     }
   };
 
@@ -654,37 +881,77 @@ export default function CategoriesPage() {
                           </span>
                         </div>
 
-                        {/* Delete Main Category Button */}
-                        <button
-                          type="button"
-                          onClick={() => openDeleteModal(tab.name, tab.count)}
-                          title={`Delete main category "${tab.name}"`}
-                          style={{
-                            background: 'rgba(239, 68, 68, 0.1)',
-                            border: '1px solid rgba(239, 68, 68, 0.25)',
-                            borderRadius: 6,
-                            color: '#ef4444',
-                            padding: '3px 8px',
-                            fontSize: 11,
-                            fontWeight: 600,
-                            cursor: 'pointer',
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: 4,
-                            transition: 'all 0.15s ease',
-                          }}
-                          onMouseEnter={(e) => {
-                            e.currentTarget.style.background = '#ef4444';
-                            e.currentTarget.style.color = '#ffffff';
-                          }}
-                          onMouseLeave={(e) => {
-                            e.currentTarget.style.background = 'rgba(239, 68, 68, 0.1)';
-                            e.currentTarget.style.color = '#ef4444';
-                          }}
-                        >
-                          <i className="fa-solid fa-trash-can" style={{ fontSize: 10 }} />
-                          <span>Delete</span>
-                        </button>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          {/* Rename Main Category Button */}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setRenameModal({
+                                oldName: tab.name,
+                                newName: tab.name,
+                                icon: currentEdit || tab.icon,
+                              })
+                            }
+                            title={`Rename main category "${tab.name}"`}
+                            style={{
+                              background: 'rgba(99, 102, 241, 0.12)',
+                              border: '1px solid rgba(99, 102, 241, 0.3)',
+                              borderRadius: 6,
+                              color: '#818cf8',
+                              padding: '3px 8px',
+                              fontSize: 11,
+                              fontWeight: 600,
+                              cursor: 'pointer',
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 4,
+                              transition: 'all 0.15s ease',
+                            }}
+                            onMouseEnter={(e) => {
+                              e.currentTarget.style.background = '#6366f1';
+                              e.currentTarget.style.color = '#ffffff';
+                            }}
+                            onMouseLeave={(e) => {
+                              e.currentTarget.style.background = 'rgba(99, 102, 241, 0.12)';
+                              e.currentTarget.style.color = '#818cf8';
+                            }}
+                          >
+                            <i className="fa-solid fa-pen-to-square" style={{ fontSize: 10 }} />
+                            <span>Rename</span>
+                          </button>
+
+                          {/* Delete Main Category Button */}
+                          <button
+                            type="button"
+                            onClick={() => openDeleteModal(tab.name, tab.count)}
+                            title={`Delete main category "${tab.name}"`}
+                            style={{
+                              background: 'rgba(239, 68, 68, 0.1)',
+                              border: '1px solid rgba(239, 68, 68, 0.25)',
+                              borderRadius: 6,
+                              color: '#ef4444',
+                              padding: '3px 8px',
+                              fontSize: 11,
+                              fontWeight: 600,
+                              cursor: 'pointer',
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 4,
+                              transition: 'all 0.15s ease',
+                            }}
+                            onMouseEnter={(e) => {
+                              e.currentTarget.style.background = '#ef4444';
+                              e.currentTarget.style.color = '#ffffff';
+                            }}
+                            onMouseLeave={(e) => {
+                              e.currentTarget.style.background = 'rgba(239, 68, 68, 0.1)';
+                              e.currentTarget.style.color = '#ef4444';
+                            }}
+                          >
+                            <i className="fa-solid fa-trash-can" style={{ fontSize: 10 }} />
+                            <span>Delete</span>
+                          </button>
+                        </div>
                       </div>
 
                       {/* Icon Input & Preview */}
@@ -837,8 +1104,8 @@ export default function CategoriesPage() {
                       className="form-input"
                       value={form.store}
                       onChange={(e) => setForm({ ...form, store: e.target.value })}
+                      required
                     >
-                      <option value="">Global Category (All Stores)</option>
                       {stores.map((s) => (
                         <option key={s._id} value={s._id}>{s.name}</option>
                       ))}
@@ -858,7 +1125,38 @@ export default function CategoriesPage() {
                 </div>
 
                 <div className="form-group">
-                  <label className="form-label">Main Category (Top Group)</label>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                    <label className="form-label" style={{ margin: 0 }}>Main Category (Top Group)</label>
+                    {form.mainCategory && form.mainCategory !== 'Custom' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const currentTab = displayMainTabs.find((t) => t.name.toLowerCase() === form.mainCategory.toLowerCase());
+                          setRenameModal({
+                            oldName: form.mainCategory,
+                            newName: form.mainCategory,
+                            icon: currentTab?.icon || form.mainCategoryIcon || 'basket-shopping',
+                          });
+                        }}
+                        style={{
+                          background: 'none',
+                          border: 'none',
+                          color: 'var(--accent)',
+                          fontSize: 11,
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4,
+                          padding: 0,
+                          fontWeight: 600,
+                        }}
+                        title={`Rename main category "${form.mainCategory}"`}
+                      >
+                        <i className="fa-solid fa-pen-to-square" style={{ fontSize: 11 }} />
+                        <span>Rename This Group</span>
+                      </button>
+                    )}
+                  </div>
                   <select
                     className="form-input"
                     value={form.mainCategory}
@@ -871,14 +1169,16 @@ export default function CategoriesPage() {
                       });
                     }}
                   >
-                    {dynamicPresets.map((cat) => {
-                      const currentIcon = tabIconEdits[cat.name] || cat.icon;
-                      return (
-                        <option key={cat.name} value={cat.name}>
-                          {currentIcon} {cat.name}
-                        </option>
-                      );
-                    })}
+                    {dynamicPresets.map((cat) => (
+                      <option key={cat.name} value={cat.name}>
+                        {cat.name}
+                      </option>
+                    ))}
+                    {!dynamicPresets.some((p) => p.name === form.mainCategory) && form.mainCategory && form.mainCategory !== 'Custom' && (
+                      <option value={form.mainCategory}>
+                        {form.mainCategory}
+                      </option>
+                    )}
                     <option value="Custom">Custom Main Category...</option>
                   </select>
 
@@ -1088,21 +1388,22 @@ export default function CategoriesPage() {
                 onChange={(e) => setSelectedMainCategoryFilter(e.target.value)}
               >
                 <option value="">All Main Groups</option>
-                {dynamicPresets.map((m) => {
-                  const currentIcon = tabIconEdits[m.name] || m.icon;
-                  return (
-                    <option key={m.name} value={m.name}>{currentIcon} {m.name}</option>
-                  );
-                })}
+                {dynamicPresets.map((m) => (
+                  <option key={m.name} value={m.name}>{m.name}</option>
+                ))}
               </select>
               {user?.role === 'superadmin' && (
                 <select
                   className="form-input"
                   style={{ width: 180, margin: 0 }}
                   value={selectedStoreId}
-                  onChange={(e) => setSelectedStoreId(e.target.value)}
+                  onChange={(e) => {
+                    setSelectedStoreId(e.target.value);
+                    if (typeof window !== 'undefined') {
+                      localStorage.setItem('admin_selected_store', e.target.value);
+                    }
+                  }}
                 >
-                  <option value="">All Stores (Global)</option>
                   {stores.map((s) => (
                     <option key={s._id} value={s._id}>{s.name}</option>
                   ))}
@@ -1557,6 +1858,158 @@ export default function CategoriesPage() {
         </div>
       )}
 
+      {/* ═══ RENAME MAIN CATEGORY TAB MODAL ═══ */}
+      {renameModal && (
+        <div
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: 'rgba(0, 0, 0, 0.75)',
+            backdropFilter: 'blur(4px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1000,
+            padding: 16,
+          }}
+        >
+          <div
+            style={{
+              backgroundColor: 'var(--bg-card)',
+              border: '1px solid var(--border)',
+              borderRadius: 16,
+              maxWidth: 460,
+              width: '100%',
+              padding: 24,
+              boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.5)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 16,
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ fontWeight: 700, fontSize: 17, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span>✏️ Rename Main Category</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRenameModal(null)}
+                style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: 16 }}
+              >
+                ✕
+              </button>
+            </div>
+
+            <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
+              Renaming <strong style={{ color: 'var(--text-primary)' }}>&quot;{renameModal.oldName}&quot;</strong> will automatically update all existing categories under this group across your store.
+            </div>
+
+            <div className="form-group" style={{ margin: 0 }}>
+              <label className="form-label">New Main Category Name</label>
+              <input
+                className="form-input"
+                placeholder="Enter new category name"
+                value={renameModal.newName}
+                onChange={(e) => setRenameModal({ ...renameModal, newName: e.target.value })}
+                autoFocus
+              />
+            </div>
+
+            {/* Icon Input & FontAwesome Picker */}
+            <div className="form-group" style={{ margin: 0 }}>
+              <label className="form-label">Tab Icon (FontAwesome or Emoji)</label>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <div
+                  style={{
+                    width: 44,
+                    height: 44,
+                    borderRadius: 8,
+                    background: 'var(--bg-secondary)',
+                    border: '1px solid var(--accent)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontSize: 20,
+                    color: 'var(--accent)',
+                    flexShrink: 0,
+                  }}
+                >
+                  {renderAdminIcon(renameModal.icon, 20, 'var(--accent)')}
+                </div>
+                <input
+                  className="form-input"
+                  style={{ flex: 1 }}
+                  placeholder="e.g. basket-shopping, utensils, store"
+                  value={renameModal.icon}
+                  onChange={(e) => setRenameModal({ ...renameModal, icon: e.target.value })}
+                />
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setIconPickerTarget({ type: 'renameModal' })}
+                  style={{ whiteSpace: 'nowrap' }}
+                >
+                  Browse Icons...
+                </button>
+              </div>
+            </div>
+
+            {/* Categories affected info badge */}
+            <div
+              style={{
+                padding: '10px 12px',
+                borderRadius: 8,
+                background: 'rgba(59, 130, 246, 0.1)',
+                border: '1px solid rgba(59, 130, 246, 0.25)',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                fontSize: 12,
+                color: 'var(--info)',
+              }}
+            >
+              <i className="fa-solid fa-circle-info" />
+              <span>
+                {categories.filter(
+                  (c) => (c.mainCategory || 'Grocery & Kitchen').trim().toLowerCase() === renameModal.oldName.toLowerCase()
+                ).length}{' '}
+                categories currently under this group will be updated.
+              </span>
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 8 }}>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={renamingTab}
+                onClick={() => setRenameModal(null)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={renamingTab || !renameModal.newName.trim()}
+                onClick={handleConfirmRenameMainCategory}
+                style={{ display: 'flex', alignItems: 'center', gap: 6 }}
+              >
+                {renamingTab ? (
+                  'Updating...'
+                ) : (
+                  <>
+                    <i className="fa-solid fa-check" />
+                    <span>Save Changes</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <FontAwesomePickerModal
         isOpen={Boolean(iconPickerTarget)}
         onClose={() => setIconPickerTarget(null)}
@@ -1568,6 +2021,8 @@ export default function CategoriesPage() {
             ? form.mainCategoryIcon
             : iconPickerTarget?.type === 'addModal'
             ? addModal?.icon
+            : iconPickerTarget?.type === 'renameModal'
+            ? renameModal?.icon
             : form.icon
         }
         title={
@@ -1577,6 +2032,8 @@ export default function CategoriesPage() {
             ? 'Select Main Category Tab Icon'
             : iconPickerTarget?.type === 'addModal'
             ? 'Select Icon for New Main Category Tab'
+            : iconPickerTarget?.type === 'renameModal'
+            ? 'Select Icon for Renamed Main Category Tab'
             : 'Select Category Icon'
         }
       />

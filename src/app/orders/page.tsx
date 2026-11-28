@@ -320,7 +320,18 @@ export default function OrdersPage() {
             const storeId = parsed.store?._id || parsed.store;
             setSelectedStoreId(storeId || '');
           } else if (parsed.role === 'superadmin') {
-            getStores().then((res) => setStores(res.data)).catch(console.error);
+            getStores().then((res) => {
+              const storeList = res.data || [];
+              setStores(storeList);
+              const savedStore = localStorage.getItem('admin_selected_store');
+              const defaultStore = (savedStore && storeList.some((s: any) => s._id === savedStore))
+                ? savedStore
+                : (storeList[0]?._id || '');
+              setSelectedStoreId(defaultStore);
+              if (defaultStore && typeof window !== 'undefined') {
+                localStorage.setItem('admin_selected_store', defaultStore);
+              }
+            }).catch(console.error);
           }
         } catch (e) {
           console.error(e);
@@ -334,7 +345,8 @@ export default function OrdersPage() {
     const params = storeFilterId ? { store: storeFilterId } : undefined;
     getOrders(params)
       .then((res) => {
-        const sorted = [...res.data].sort((a, b) => 
+        const data = Array.isArray(res.data) ? res.data : [];
+        const sorted = [...data].sort((a, b) => 
           new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
         );
         setOrders(sorted);
@@ -391,7 +403,7 @@ export default function OrdersPage() {
     const params = selectedStoreIdRef.current ? { store: selectedStoreIdRef.current } : undefined;
     getOrders(params)
       .then((res) => {
-        const freshOrders: Order[] = res.data;
+        const freshOrders: Order[] = Array.isArray(res.data) ? res.data : [];
         const sorted = [...freshOrders].sort((a, b) =>
           new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
         );
@@ -486,7 +498,11 @@ export default function OrdersPage() {
   };
 
   const handleStoreChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    setSelectedStoreId(e.target.value);
+    const val = e.target.value;
+    setSelectedStoreId(val);
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('admin_selected_store', val);
+    }
   };
 
   const statusLabel: Record<string, string> = {
@@ -601,7 +617,6 @@ export default function OrdersPage() {
                 fontSize: 13
               }}
             >
-              <option value="">All Stores</option>
               {stores.map((s) => (
                 <option key={s._id} value={s._id}>{s.name}</option>
               ))}

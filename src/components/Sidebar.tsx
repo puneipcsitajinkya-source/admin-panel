@@ -42,6 +42,7 @@ export default function Sidebar() {
         { href: '/reports', label: 'Category Sales Report', icon: '📈' },
         { href: '/feedback', label: 'Feedback & Reports', icon: '💬' },
         { href: '/settings', label: 'Settings', icon: '⚙️' },
+        { href: '/backup', label: 'Database Backup', icon: '💾' },
       );
     } else {
       // store_admin

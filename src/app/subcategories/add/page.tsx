@@ -54,7 +54,15 @@ export default function AddSubcategoryPage() {
             const storeId = parsed.store?._id || parsed.store;
             setForm((prev) => ({ ...prev, store: storeId || '' }));
           } else if (parsed.role === 'superadmin') {
-            getStores().then((res) => setStores(res.data)).catch(console.error);
+            getStores().then((res) => {
+              const storeList = res.data || [];
+              setStores(storeList);
+              const savedStore = localStorage.getItem('admin_selected_store');
+              const defaultStore = (savedStore && storeList.some((s: any) => s._id === savedStore))
+                ? savedStore
+                : (storeList[0]?._id || '');
+              setForm((prev) => ({ ...prev, store: prev.store || defaultStore }));
+            }).catch(console.error);
           }
         } catch (e) {
           console.error(e);
@@ -132,8 +140,8 @@ export default function AddSubcategoryPage() {
                     className="form-input"
                     value={form.store}
                     onChange={(e) => setForm({ ...form, store: e.target.value })}
+                    required
                   >
-                    <option value="">Global Subcategory (All Stores)</option>
                     {stores.map((s) => (
                       <option key={s._id} value={s._id}>{s.name}</option>
                     ))}
@@ -152,7 +160,7 @@ export default function AddSubcategoryPage() {
                   <option value="">Select a category</option>
                   {categories.map((cat) => (
                     <option key={cat._id} value={cat._id}>
-                      {cat.icon || '🏷️'} {cat.name}
+                      {cat.name}
                     </option>
                   ))}
                 </select>

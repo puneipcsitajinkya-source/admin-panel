@@ -1,7 +1,8 @@
 'use client';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { getOrderStats, getProductStats, getOrders, getStores } from '@/services/api';
+import { getOrderStats, getProductStats, getOrders, getStores, exportDatabaseBackup } from '@/services/api';
+import Toast from '@/components/Toast';
 
 interface Stats {
   products: number;
@@ -36,6 +37,36 @@ export default function DashboardPage() {
   const [user, setUser] = useState<any>(null);
   const [stores, setStores] = useState<Store[]>([]);
   const [selectedStoreId, setSelectedStoreId] = useState('');
+  const [backingUp, setBackingUp] = useState(false);
+  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+
+  const handleQuickBackup = async () => {
+    setBackingUp(true);
+    try {
+      const res = await exportDatabaseBackup();
+      const backupData = res.data;
+      const jsonString = JSON.stringify(backupData, null, 2);
+      const blob = new Blob([jsonString], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const now = new Date();
+      const dateStr = now.toISOString().slice(0, 10);
+      const timeStr = `${String(now.getHours()).padStart(2, '0')}-${String(now.getMinutes()).padStart(2, '0')}`;
+      const fileName = `FirstMart_DB_Backup_${dateStr}_${timeStr}.json`;
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = fileName;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      setToast({ message: `✅ Database backup saved: ${fileName}`, type: 'success' });
+    } catch (err: any) {
+      console.error(err);
+      setToast({ message: '❌ Failed to download backup', type: 'error' });
+    } finally {
+      setBackingUp(false);
+    }
+  };
 
   // 1. Initial Load of Auth user
   useEffect(() => {
@@ -49,7 +80,18 @@ export default function DashboardPage() {
             const storeId = parsed.store?._id || parsed.store;
             setSelectedStoreId(storeId || '');
           } else if (parsed.role === 'superadmin') {
-            getStores().then((res) => setStores(res.data)).catch(console.error);
+            getStores().then((res) => {
+              const storeList = res.data || [];
+              setStores(storeList);
+              const savedStore = localStorage.getItem('admin_selected_store');
+              const defaultStore = (savedStore && storeList.some((s: any) => s._id === savedStore))
+                ? savedStore
+                : (storeList[0]?._id || '');
+              setSelectedStoreId(defaultStore);
+              if (defaultStore && typeof window !== 'undefined') {
+                localStorage.setItem('admin_selected_store', defaultStore);
+              }
+            }).catch(console.error);
           }
         } catch (e) {
           console.error(e);
@@ -90,7 +132,8 @@ export default function DashboardPage() {
           totalRevenue: orderData?.totalRevenue ?? 0,
           deliveredRevenue: orderData?.deliveredRevenue ?? 0,
         });
-        setRecentOrders(ordersData ? ordersData.slice(0, 8) : []);
+        const validOrders = Array.isArray(ordersData) ? ordersData : [];
+        setRecentOrders(validOrders.slice(0, 8));
       })
       .catch(console.error)
       .finally(() => setLoading(false));
@@ -106,7 +149,11 @@ export default function DashboardPage() {
   };
 
   const handleStoreChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    setSelectedStoreId(e.target.value);
+    const val = e.target.value;
+    setSelectedStoreId(val);
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('admin_selected_store', val);
+    }
   };
 
   return (
@@ -133,7 +180,6 @@ export default function DashboardPage() {
                   fontSize: 13
                 }}
               >
-                <option value="">All Stores</option>
                 {Array.isArray(stores) && stores.map((s) => (
                   <option key={s._id} value={s._id}>{s.name}</option>
                 ))}
@@ -152,6 +198,29 @@ export default function DashboardPage() {
             }}>
               🏪 {user.store?.name || 'My Store'}
             </span>
+          )}
+
+          {user?.role === 'superadmin' && (
+            <button
+              type="button"
+              onClick={handleQuickBackup}
+              disabled={backingUp}
+              className="btn btn-secondary btn-sm"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, padding: '6px 12px' }}
+              title="Download complete database backup JSON"
+            >
+              {backingUp ? (
+                <>
+                  <i className="fa-solid fa-spinner fa-spin" />
+                  <span>Saving...</span>
+                </>
+              ) : (
+                <>
+                  <span>💾</span>
+                  <span>Backup DB</span>
+                </>
+              )}
+            </button>
           )}
 
           <Link
@@ -251,7 +320,7 @@ export default function DashboardPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {recentOrders.length === 0 ? (
+                    {!Array.isArray(recentOrders) || recentOrders.length === 0 ? (
                       <tr>
                         <td colSpan={6} style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '40px' }}>
                           No orders yet
@@ -285,6 +354,7 @@ export default function DashboardPage() {
           </>
         )}
       </div>
+      {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
     </>
   );
 }

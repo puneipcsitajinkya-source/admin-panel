@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { getSettings, getStores, updateSettings, updateUser } from '@/services/api';
+import Link from 'next/link';
+import { getSettings, getStores, updateSettings, updateUser, exportDatabaseBackup } from '@/services/api';
 import Toast from '@/components/Toast';
 
 interface Banner {
@@ -53,6 +54,35 @@ export default function SettingsPage() {
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [passwordSaving, setPasswordSaving] = useState(false);
+  const [backingUp, setBackingUp] = useState(false);
+
+  const handleQuickBackup = async () => {
+    setBackingUp(true);
+    try {
+      const res = await exportDatabaseBackup();
+      const backupData = res.data;
+      const jsonString = JSON.stringify(backupData, null, 2);
+      const blob = new Blob([jsonString], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const now = new Date();
+      const dateStr = now.toISOString().slice(0, 10);
+      const timeStr = `${String(now.getHours()).padStart(2, '0')}-${String(now.getMinutes()).padStart(2, '0')}`;
+      const fileName = `FirstMart_DB_Backup_${dateStr}_${timeStr}.json`;
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = fileName;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      setToast({ message: `✅ Database backup saved: ${fileName}`, type: 'success' });
+    } catch (err: any) {
+      console.error(err);
+      setToast({ message: '❌ Failed to download backup', type: 'error' });
+    } finally {
+      setBackingUp(false);
+    }
+  };
 
   const handlePasswordChange = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -101,7 +131,18 @@ export default function SettingsPage() {
             const storeId = parsed.store?._id || parsed.store;
             setSelectedStoreId(storeId || '');
           } else if (parsed.role === 'superadmin') {
-            getStores().then((res: any) => setStores(res.data)).catch(console.error);
+            getStores().then((res: any) => {
+              const storeList = res.data || [];
+              setStores(storeList);
+              const savedStore = localStorage.getItem('admin_selected_store');
+              const defaultStore = (savedStore && storeList.some((s: any) => s._id === savedStore))
+                ? savedStore
+                : (storeList[0]?._id || '');
+              setSelectedStoreId(defaultStore);
+              if (defaultStore && typeof window !== 'undefined') {
+                localStorage.setItem('admin_selected_store', defaultStore);
+              }
+            }).catch(console.error);
           }
         } catch (e) {
           console.error(e);
@@ -220,11 +261,26 @@ export default function SettingsPage() {
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           {user?.role === 'superadmin' && (
+            <Link
+              href="/backup"
+              className="btn btn-secondary btn-sm"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, padding: '7px 12px' }}
+            >
+              <span>💾 Database Backup & Restore</span>
+            </Link>
+          )}
+
+          {user?.role === 'superadmin' && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <span style={{ fontSize: 13, color: 'var(--text-secondary)', fontWeight: 500 }}>Store Settings:</span>
               <select
                 value={selectedStoreId}
-                onChange={(e) => setSelectedStoreId(e.target.value)}
+                onChange={(e) => {
+                  setSelectedStoreId(e.target.value);
+                  if (typeof window !== 'undefined') {
+                    localStorage.setItem('admin_selected_store', e.target.value);
+                  }
+                }}
                 style={{
                   padding: '8px 12px',
                   borderRadius: 8,
@@ -235,7 +291,6 @@ export default function SettingsPage() {
                   fontSize: 13
                 }}
               >
-                <option value="">Global / Default Settings</option>
                 {stores.map((s) => (
                   <option key={s._id} value={s._id}>{s.name}</option>
                 ))}
@@ -263,6 +318,39 @@ export default function SettingsPage() {
           <div className="loading-spinner"><div className="spinner" /></div>
         ) : (
           <>
+            {user?.role === 'superadmin' && (
+              <div className="card" style={{ maxWidth: 650, marginBottom: 24, border: '1px solid var(--accent)', background: 'linear-gradient(180deg, rgba(168, 85, 247, 0.06) 0%, var(--bg-card) 100%)' }}>
+                <div className="card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <div className="card-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <span>💾 Database Backup & Restore</span>
+                  </div>
+                </div>
+                <div className="card-body">
+                  <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 16, lineHeight: 1.6 }}>
+                    Download a complete JSON snapshot of all your products, categories, stores, and orders directly to your computer.
+                  </p>
+                  <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={handleQuickBackup}
+                      disabled={backingUp}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13 }}
+                    >
+                      {backingUp ? '⏳ Downloading...' : '📥 Download Backup File (.json)'}
+                    </button>
+                    <Link
+                      href="/backup"
+                      className="btn btn-secondary"
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13 }}
+                    >
+                      <span>⚙️ Full Backup & Restore Tool</span>
+                    </Link>
+                  </div>
+                </div>
+              </div>
+            )}
+
             <form onSubmit={handleSave} style={{ maxWidth: 650 }}>
               <div className="card" style={{ marginBottom: 24 }}>
                 <div className="card-header">

@@ -94,3 +94,7 @@ export const updateSettings = (data: object, params?: any) => api.put('/settings
 // Feedback
 export const getFeedback = () => api.get('/feedback');
 export const deleteFeedback = (id: string) => api.delete(`/feedback/${id}`);
+
+// Database Backup & Restore
+export const exportDatabaseBackup = () => api.get('/backup/export');
+export const restoreDatabaseBackup = (data: any) => api.post('/backup/restore', data);

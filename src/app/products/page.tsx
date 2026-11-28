@@ -59,7 +59,18 @@ export default function ProductsPage() {
             const storeId = parsed.store?._id || parsed.store;
             setSelectedStoreId(storeId || '');
           } else if (parsed.role === 'superadmin') {
-            getStores().then((res) => setStores(res.data)).catch(console.error);
+            getStores().then((res) => {
+              const storeList = res.data || [];
+              setStores(storeList);
+              const savedStore = localStorage.getItem('admin_selected_store');
+              const defaultStore = (savedStore && storeList.some((s: any) => s._id === savedStore))
+                ? savedStore
+                : (storeList[0]?._id || '');
+              setSelectedStoreId(defaultStore);
+              if (defaultStore && typeof window !== 'undefined') {
+                localStorage.setItem('admin_selected_store', defaultStore);
+              }
+            }).catch(console.error);
           }
         } catch (e) {
           console.error(e);
@@ -141,7 +152,11 @@ export default function ProductsPage() {
   };
 
   const handleStoreChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    setSelectedStoreId(e.target.value);
+    const val = e.target.value;
+    setSelectedStoreId(val);
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('admin_selected_store', val);
+    }
   };
 
   return (
@@ -187,7 +202,6 @@ export default function ProductsPage() {
                 fontSize: 13
               }}
             >
-              <option value="">All Stores</option>
               {stores.map((s) => (
                 <option key={s._id} value={s._id}>{s.name}</option>
               ))}

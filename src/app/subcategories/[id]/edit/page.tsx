@@ -67,7 +67,10 @@ export default function EditSubcategoryPage() {
           const parsed = JSON.parse(stored);
           setUser(parsed);
           if (parsed.role === 'superadmin') {
-            getStores().then((res) => setStores(res.data)).catch(console.error);
+            getStores().then((res) => {
+              const storeList = res.data || [];
+              setStores(storeList);
+            }).catch(console.error);
           }
         } catch (e) {
           console.error(e);
@@ -187,13 +190,13 @@ export default function EditSubcategoryPage() {
               <form onSubmit={handleSubmit}>
                 {user?.role === 'superadmin' && (
                   <div className="form-group">
-                    <label className="form-label">Store Association</label>
+                    <label className="form-label">Store Association *</label>
                     <select
                       className="form-input"
                       value={form.store}
                       onChange={(e) => setForm({ ...form, store: e.target.value })}
+                      required
                     >
-                      <option value="">Global Subcategory (All Stores)</option>
                       {stores.map((s) => (
                         <option key={s._id} value={s._id}>{s.name}</option>
                       ))}
@@ -212,7 +215,7 @@ export default function EditSubcategoryPage() {
                     <option value="">Select a category</option>
                     {categories.map((cat) => (
                       <option key={cat._id} value={cat._id}>
-                        {cat.icon || '🏷️'} {cat.name}
+                        {cat.name}
                       </option>
                     ))}
                   </select>

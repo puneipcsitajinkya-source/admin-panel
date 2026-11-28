@@ -73,6 +73,9 @@ export default function EditProductPage() {
         const selectedCategory = catRes.data.find((c: any) => c.name === (p.category || catRes.data[0]?.name)) || catRes.data[0];
         const imagesList = p.images && p.images.length > 0 ? p.images : (p.image ? [p.image] : ['']);
         
+        const savedStore = typeof window !== 'undefined' ? localStorage.getItem('admin_selected_store') : '';
+        const productStore = p.store?._id || p.store || savedStore || '';
+
         setForm({
           nameEn: p.name?.en || '',
           nameMr: p.name?.mr || '',
@@ -86,7 +89,7 @@ export default function EditProductPage() {
           unit: p.unit || '1 pc',
           brand: p.brand || '',
           inStock: p.inStock !== undefined ? p.inStock : true,
-          store: p.store?._id || p.store || '',
+          store: productStore,
         });
 
         if (selectedCategory?._id) {
@@ -105,7 +108,12 @@ export default function EditProductPage() {
     e.preventDefault();
     setLoading(true);
     try {
-      const filteredImages = form.images.filter((img) => img.trim() !== '');
+      if (!form.store) {
+      setToast({ message: 'Store is required', type: 'error' });
+      return;
+    }
+
+    const filteredImages = form.images.filter((img) => img.trim() !== '');
       await updateProduct(id, {
         name: {
           en: form.nameEn,
@@ -258,8 +266,8 @@ export default function EditProductPage() {
                       className="form-input"
                       value={form.store}
                       onChange={(e) => setForm({ ...form, store: e.target.value })}
+                      required
                     >
-                      <option value="">Global (Available in all stores)</option>
                       {stores.map((s) => (
                         <option key={s._id} value={s._id}>{s.name}</option>
                       ))}
