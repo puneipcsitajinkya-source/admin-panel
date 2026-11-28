@@ -36,9 +36,12 @@ interface Store {
   name: string;
 }
 
+const BATCH_SIZE = 24;
+
 export default function ProductsPage() {
   const router = useRouter();
   const [products, setProducts] = useState<Product[]>([]);
+  const [visibleCount, setVisibleCount] = useState(BATCH_SIZE);
   const [categories, setCategories] = useState<Category[]>([]);
   const [stores, setStores] = useState<Store[]>([]);
   const [loading, setLoading] = useState(true);
@@ -46,6 +49,7 @@ export default function ProductsPage() {
   const [search, setSearch] = useState('');
   const [user, setUser] = useState<any>(null);
   const [selectedStoreId, setSelectedStoreId] = useState('');
+  const observerRef = useRef<HTMLDivElement | null>(null);
 
   // 1. Resolve Auth user & stores list
   useEffect(() => {
@@ -81,6 +85,7 @@ export default function ProductsPage() {
 
   const load = useCallback((searchTerm: string = '', storeFilterId: string = '') => {
     setLoading(true);
+    setVisibleCount(BATCH_SIZE);
     const queryParams: any = {};
     if (searchTerm) queryParams.search = searchTerm;
     if (storeFilterId) queryParams.store = storeFilterId;
@@ -110,6 +115,10 @@ export default function ProductsPage() {
     if (loading || products.length === 0) return;
     const targetId = sessionStorage.getItem('scrollToProductId');
     if (targetId && !scrollDoneRef.current) {
+      const idx = products.findIndex((p) => p._id === targetId);
+      if (idx >= 0 && idx >= visibleCount) {
+        setVisibleCount(idx + 1);
+      }
       scrollDoneRef.current = true;
       sessionStorage.removeItem('scrollToProductId');
       // Small delay to ensure DOM is rendered
@@ -127,7 +136,22 @@ export default function ProductsPage() {
         }
       }, 300);
     }
-  }, [loading, products]);
+  }, [loading, products, visibleCount]);
+
+  // Infinite scroll observer: automatically reveals more products when scrolling near bottom
+  useEffect(() => {
+    if (!observerRef.current || visibleCount >= products.length) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0].isIntersecting) {
+          setVisibleCount((prev) => Math.min(prev + BATCH_SIZE, products.length));
+        }
+      },
+      { rootMargin: '300px' }
+    );
+    observer.observe(observerRef.current);
+    return () => observer.disconnect();
+  }, [visibleCount, products.length]);
 
   // 2. Fetch products when user context or selectedStoreId changes
   useEffect(() => {
@@ -159,11 +183,20 @@ export default function ProductsPage() {
     }
   };
 
+  const displayedProducts = products.slice(0, visibleCount);
+
   return (
     <>
       <div className="topbar" style={{ gap: 12, flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1, minWidth: 220 }}>
-          <div className="topbar-title">Products</div>
+          <div className="topbar-title">
+            Products
+            {products.length > 0 && (
+              <span style={{ fontSize: 13, color: 'var(--text-muted)', fontWeight: 500, marginLeft: 6 }}>
+                ({products.length})
+              </span>
+            )}
+          </div>
           <div style={{ display: 'flex', gap: 8, flex: 1, minWidth: 220 }}>
             <input
               value={search}
@@ -237,70 +270,114 @@ export default function ProductsPage() {
             </button>
           </div>
         ) : (
-          <div className="product-grid">
-            {products.map((product) => (
-              <div key={product._id} id={`product-${product._id}`} className="product-card">
-                {product.image ? (
-                  <img src={product.image} alt={product.name?.en} className="product-card-img" />
-                ) : (
-                  <div className="product-card-img-placeholder">📦</div>
-                )}
-                <div className="product-card-body">
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <div className="product-card-category">{product.category || 'General'}</div>
-                    <span style={{
-                      fontSize: 10,
-                      fontWeight: 600,
-                      padding: '2px 6px',
-                      borderRadius: 4,
-                      background: product.store ? 'rgba(59, 130, 246, 0.15)' : 'rgba(168, 85, 247, 0.15)',
-                      color: product.store ? 'var(--info)' : 'var(--accent)'
-                    }}>
-                      {product.store?.name || 'GLOBAL'}
-                    </span>
-                  </div>
-                  <div className="product-card-name">
-                    {product.name ? `${product.name.en} (${product.name.mr})` : 'N/A'}
-                  </div>
-                  <div className="product-card-price">
-                    ₹{product.price}
-                    {product.mrp > product.price && (
-                      <span style={{ fontSize: 12, textDecoration: 'line-through', color: 'var(--text-muted)', marginLeft: 8 }}>₹{product.mrp}</span>
+          <>
+            <div className="product-grid">
+              {displayedProducts.map((product) => (
+                <div key={product._id} id={`product-${product._id}`} className="product-card">
+                  {product.image ? (
+                    <div style={{ position: 'relative', width: '100%', height: '100%' }}>
+                      <img
+                        src={product.image}
+                        alt={product.name?.en || 'Product'}
+                        className="product-card-img"
+                        loading="lazy"
+                        decoding="async"
+                        onError={(e) => {
+                          const img = e.currentTarget;
+                          img.style.display = 'none';
+                          const fallback = img.nextElementSibling as HTMLElement;
+                          if (fallback) fallback.style.display = 'flex';
+                        }}
+                      />
+                      <div className="product-card-img-placeholder" style={{ display: 'none' }}>📦</div>
+                    </div>
+                  ) : (
+                    <div className="product-card-img-placeholder">📦</div>
+                  )}
+                  <div className="product-card-body">
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <div className="product-card-category">{product.category || 'General'}</div>
+                      <span style={{
+                        fontSize: 10,
+                        fontWeight: 600,
+                        padding: '2px 6px',
+                        borderRadius: 4,
+                        background: product.store ? 'rgba(59, 130, 246, 0.15)' : 'rgba(168, 85, 247, 0.15)',
+                        color: product.store ? 'var(--info)' : 'var(--accent)'
+                      }}>
+                        {product.store?.name || 'GLOBAL'}
+                      </span>
+                    </div>
+                    <div className="product-card-name">
+                      {product.name ? `${product.name.en} (${product.name.mr})` : 'N/A'}
+                    </div>
+                    <div className="product-card-price">
+                      ₹{product.price}
+                      {product.mrp > product.price && (
+                        <span style={{ fontSize: 12, textDecoration: 'line-through', color: 'var(--text-muted)', marginLeft: 8 }}>₹{product.mrp}</span>
+                      )}
+                    </div>
+                    {!product.inStock && (
+                      <div style={{ color: 'var(--danger)', fontSize: 12, fontWeight: 600, marginBottom: 8 }}>Out of Stock</div>
                     )}
-                  </div>
-                  {!product.inStock && (
-                    <div style={{ color: 'var(--danger)', fontSize: 12, fontWeight: 600, marginBottom: 8 }}>Out of Stock</div>
-                  )}
-                  {product.description && (
-                    <div style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 12, lineHeight: 1.4 }}>
-                      {product.description.slice(0, 60)}{product.description.length > 60 ? '...' : ''}
+                    {product.description && (
+                      <div style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 12, lineHeight: 1.4 }}>
+                        {product.description.slice(0, 60)}{product.description.length > 60 ? '...' : ''}
+                      </div>
+                    )}
+                    {product.image && (
+                      <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 10, wordBreak: 'break-all', lineHeight: 1.4 }}>
+                        🔗 {product.image.slice(0, 50)}...
+                      </div>
+                    )}
+                    <div className="product-card-actions">
+                      <button
+                        className="btn btn-secondary btn-sm"
+                        style={{ flex: 1, justifyContent: 'center' }}
+                        onClick={() => router.push(`/products/${product._id}/edit`)}
+                      >
+                        ✏️ Edit
+                      </button>
+                      <button
+                        className="btn btn-danger btn-sm"
+                        style={{ flex: 1, justifyContent: 'center' }}
+                        onClick={() => handleDelete(product._id, product.name?.en || 'product')}
+                      >
+                        🗑️ Delete
+                      </button>
                     </div>
-                  )}
-                  {product.image && (
-                    <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 10, wordBreak: 'break-all', lineHeight: 1.4 }}>
-                      🔗 {product.image.slice(0, 50)}...
-                    </div>
-                  )}
-                  <div className="product-card-actions">
-                    <button
-                      className="btn btn-secondary btn-sm"
-                      style={{ flex: 1, justifyContent: 'center' }}
-                      onClick={() => router.push(`/products/${product._id}/edit`)}
-                    >
-                      ✏️ Edit
-                    </button>
-                    <button
-                      className="btn btn-danger btn-sm"
-                      style={{ flex: 1, justifyContent: 'center' }}
-                      onClick={() => handleDelete(product._id, product.name?.en || 'product')}
-                    >
-                      🗑️ Delete
-                    </button>
                   </div>
                 </div>
+              ))}
+            </div>
+
+            {/* Infinite Scroll trigger / Load More */}
+            {visibleCount < products.length && (
+              <div
+                ref={observerRef}
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  padding: '28px 0 16px',
+                  gap: 10,
+                }}
+              >
+                <div style={{ color: 'var(--text-muted)', fontSize: 13 }}>
+                  Showing {Math.min(visibleCount, products.length)} of {products.length} products
+                </div>
+                <button
+                  className="btn btn-secondary btn-sm"
+                  type="button"
+                  onClick={() => setVisibleCount((prev) => Math.min(prev + BATCH_SIZE, products.length))}
+                  style={{ padding: '8px 18px', borderRadius: 8, cursor: 'pointer' }}
+                >
+                  Load More ({products.length - visibleCount} remaining)
+                </button>
               </div>
-            ))}
-          </div>
+            )}
+          </>
         )}
       </div>
 
