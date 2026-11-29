@@ -7,6 +7,17 @@ export default function Sidebar() {
   const pathname = usePathname();
   const [user, setUser] = useState<any>(null);
 
+  const closeSidebar = () => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.classList.remove('sidebar-active');
+    }
+  };
+
+  // Automatically close mobile sidebar on navigation
+  useEffect(() => {
+    closeSidebar();
+  }, [pathname]);
+
   useEffect(() => {
     if (typeof window !== 'undefined') {
       const stored = localStorage.getItem('auth_user');
@@ -64,26 +75,26 @@ export default function Sidebar() {
       {/* Floating Hamburger button on mobile */}
       <button
         className="mobile-nav-toggle"
-        onClick={() => document.documentElement.classList.add('sidebar-active')}
+        onClick={() => document.documentElement.classList.toggle('sidebar-active')}
         aria-label="Toggle Navigation"
       >
-        ☰
+        <i className="fa-solid fa-bars" />
       </button>
 
       {/* Backdrop overlay on mobile */}
       <div
         className="sidebar-backdrop"
-        onClick={() => document.documentElement.classList.remove('sidebar-active')}
+        onClick={closeSidebar}
       />
 
       <aside className="sidebar">
         {/* Mobile close button top-right in sidebar */}
         <button
           className="sidebar-close"
-          onClick={() => document.documentElement.classList.remove('sidebar-active')}
+          onClick={closeSidebar}
           aria-label="Close Sidebar"
         >
-          ✕
+          <i className="fa-solid fa-xmark" />
         </button>
 
         <div className="sidebar-logo">
@@ -105,6 +116,7 @@ export default function Sidebar() {
                 key={item.href}
                 href={item.href}
                 className={`nav-item ${isActive ? 'active' : ''}`}
+                onClick={closeSidebar}
               >
                 <span style={{ fontSize: 16 }}>{item.icon}</span>
                 {item.label}

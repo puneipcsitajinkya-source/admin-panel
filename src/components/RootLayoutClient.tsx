@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import Sidebar from '@/components/Sidebar';
+import MobileBottomNav from '@/components/MobileBottomNav';
 
 export default function RootLayoutClient({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -51,6 +52,7 @@ export default function RootLayoutClient({ children }: { children: React.ReactNo
     <div className="admin-layout">
       <Sidebar />
       <div className="main-content">{children}</div>
+      <MobileBottomNav />
     </div>
   );
 }

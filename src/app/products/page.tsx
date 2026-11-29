@@ -187,8 +187,8 @@ export default function ProductsPage() {
 
   return (
     <>
-      <div className="topbar" style={{ gap: 12, flexWrap: 'wrap' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1, minWidth: 220 }}>
+      <div className="topbar" style={{ display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'stretch' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: 10, flexWrap: 'wrap' }}>
           <div className="topbar-title">
             Products
             {products.length > 0 && (
@@ -197,64 +197,79 @@ export default function ProductsPage() {
               </span>
             )}
           </div>
-          <div style={{ display: 'flex', gap: 8, flex: 1, minWidth: 220 }}>
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
-              placeholder="Search products..."
-              style={{ flex: 1, padding: '10px 12px', borderRadius: 10, border: '1px solid var(--border)', minWidth: 0, background: 'var(--bg-card)', color: '#ffffff' }}
-            />
-            <button className="btn btn-secondary" type="button" onClick={handleSearch}>
-              Search
-            </button>
-            {search ? (
-              <button
-                className="btn btn-secondary"
-                type="button"
-                onClick={() => { setSearch(''); load('', selectedStoreId); }}
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            {user?.role === 'superadmin' && (
+              <select
+                value={selectedStoreId}
+                onChange={handleStoreChange}
+                style={{
+                  padding: '7px 10px',
+                  borderRadius: 8,
+                  border: '1px solid var(--border)',
+                  background: 'var(--bg-card)',
+                  color: '#ffffff',
+                  outline: 'none',
+                  fontSize: 12,
+                  maxWidth: 160
+                }}
               >
-                Clear
-              </button>
-            ) : null}
+                {stores.map((s) => (
+                  <option key={s._id} value={s._id}>{s.name}</option>
+                ))}
+              </select>
+            )}
+
+            {user?.role === 'store_admin' && (
+              <span style={{
+                padding: '6px 10px',
+                borderRadius: 8,
+                background: 'rgba(59, 130, 246, 0.15)',
+                color: 'var(--info)',
+                fontSize: 11,
+                fontWeight: 600
+              }}>
+                🏪 {user.store?.name || 'My Store'}
+              </span>
+            )}
+
+            <button className="btn btn-primary btn-sm" onClick={() => router.push('/products/add')}>
+              ➕ Add Product
+            </button>
           </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          {user?.role === 'superadmin' && (
-            <select
-              value={selectedStoreId}
-              onChange={handleStoreChange}
-              style={{
-                padding: '10px 12px',
-                borderRadius: 10,
-                border: '1px solid var(--border)',
-                background: 'var(--bg-card)',
-                color: '#ffffff',
-                outline: 'none',
-                fontSize: 13
-              }}
-            >
-              {stores.map((s) => (
-                <option key={s._id} value={s._id}>{s.name}</option>
-              ))}
-            </select>
-          )}
-
-          {user?.role === 'store_admin' && (
-            <span style={{
+        {/* Full-width Search Bar Row */}
+        <div style={{ display: 'flex', gap: 8, width: '100%' }}>
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
+            placeholder="Search products by name or brand..."
+            style={{
+              flex: 1,
               padding: '8px 12px',
               borderRadius: 8,
-              background: 'rgba(59, 130, 246, 0.15)',
-              color: 'var(--info)',
-              fontSize: 12,
-              fontWeight: 600
-            }}>
-              🏪 {user.store?.name || 'My Store'}
-            </span>
-          )}
-
-          <button className="btn btn-primary" onClick={() => router.push('/products/add')}>➕ Add Product</button>
+              border: '1px solid var(--border)',
+              minWidth: 0,
+              background: 'var(--bg-card)',
+              color: '#ffffff',
+              fontSize: 14
+            }}
+          />
+          <button className="btn btn-secondary btn-sm" type="button" onClick={handleSearch} style={{ padding: '0 14px' }}>
+            🔍
+          </button>
+          {search ? (
+            <button
+              className="btn btn-secondary btn-sm"
+              type="button"
+              onClick={() => { setSearch(''); load('', selectedStoreId); }}
+              style={{ padding: '0 12px' }}
+            >
+              ✕
+            </button>
+          ) : null}
         </div>
       </div>
 

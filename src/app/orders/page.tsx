@@ -647,116 +647,201 @@ export default function OrdersPage() {
             <div className="empty-state-text">No orders yet</div>
           </div>
         ) : (
-          <div className="card">
-            <div className="table-wrapper">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Order ID</th>
-                    <th>Customer</th>
-                    <th>Store</th>
-                    <th>Items</th>
-                    <th>Total</th>
-                    <th>Delivery Details</th>
-                    <th>Date</th>
-                    <th>Time</th>
-                    <th>Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {orders.map((order) => (
-                    <tr key={order._id}>
-                      <td style={{ fontFamily: 'monospace', fontSize: 12 }}>
-                        <Link href={`/orders/${order._id}`} style={{ color: 'var(--accent)' }}>
-                          #{order._id.slice(-6).toUpperCase()}
-                        </Link>
-                      </td>
-                      <td>
-                        <div style={{ fontWeight: 600 }}>{order.customerName || 'Guest'}</div>
-                        <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>📱 {order.mobile}</div>
-                      </td>
-                      <td>
-                        <span style={{
-                          fontSize: 11,
-                          fontWeight: 600,
-                          padding: '2px 6px',
-                          borderRadius: 4,
-                          background: order.store ? 'rgba(59, 130, 246, 0.15)' : 'rgba(168, 85, 247, 0.15)',
-                          color: order.store ? 'var(--info)' : 'var(--accent)'
-                        }}>
-                          {order.store?.name || 'GLOBAL'}
-                        </span>
-                      </td>
-                      <td>
-                        {order.items.slice(0, 2).map((i, idx) => (
-                          <div key={idx} style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                            {i.name} × {i.quantity}
-                          </div>
-                        ))}
-                        {order.items.length > 2 && (
-                          <div style={{ fontSize: 11, color: 'var(--text-muted)', fontStyle: 'italic' }}>
-                            + {order.items.length - 2} more...
-                          </div>
-                        )}
-                      </td>
-                      <td className="text-accent fw-bold">₹{order.totalAmount}</td>
-                      <td>
-                        <div style={{ fontSize: 12, maxWidth: 220, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={order.address}>
-                          🏠 {order.address || 'No address'}
-                        </div>
-                        <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
-                          <a
-                            href={`https://www.google.com/maps?q=${order.latitude},${order.longitude}`}
-                            target="_blank"
-                            rel="noreferrer"
-                            style={{ fontSize: 11, color: 'var(--accent)', textDecoration: 'underline' }}
-                          >
-                            📍 View on Maps
-                          </a>
-                          <button
-                            onClick={() => handleShare(order)}
-                            style={{ background: 'none', border: 'none', padding: 0, fontSize: 11, color: 'var(--info)', textDecoration: 'underline', cursor: 'pointer' }}
-                          >
-                            📤 Share Details
-                          </button>
-                        </div>
-                      </td>
-                      <td style={{ color: 'var(--text-muted)', fontSize: 12 }}>
-                        {new Date(order.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
-                      </td>
-                      <td style={{ color: 'var(--text-muted)', fontSize: 12, whiteSpace: 'nowrap' }}>
-                        {new Date(order.createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true })}
-                      </td>
-                      <td>
-                        <select
-                          className="form-input"
-                          value={order.status}
-                          disabled={updating === order._id}
-                          onChange={(e) => handleStatusChange(order._id, e.target.value)}
-                          style={{
-                            padding: '6px 10px',
-                            fontSize: 12,
-                            borderRadius: 6,
-                            border: '1px solid var(--border)',
-                            background: 'var(--bg-card)',
-                            color: '#ffffff',
-                            width: 'auto',
-                            cursor: 'pointer'
-                          }}
-                        >
-                          {STATUS_OPTIONS.map((opt) => (
-                            <option key={opt.value} value={opt.value}>
-                              {opt.label}
-                            </option>
-                          ))}
-                        </select>
-                      </td>
+          <>
+            {/* Desktop / Tablet Table View */}
+            <div className="card orders-desktop-table">
+              <div className="table-wrapper">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Order ID</th>
+                      <th>Customer</th>
+                      <th>Store</th>
+                      <th>Items</th>
+                      <th>Total</th>
+                      <th>Delivery Details</th>
+                      <th>Date</th>
+                      <th>Time</th>
+                      <th>Status</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {orders.map((order) => (
+                      <tr key={order._id}>
+                        <td style={{ fontFamily: 'monospace', fontSize: 12 }}>
+                          <Link href={`/orders/${order._id}`} style={{ color: 'var(--accent)' }}>
+                            #{order._id.slice(-6).toUpperCase()}
+                          </Link>
+                        </td>
+                        <td>
+                          <div style={{ fontWeight: 600 }}>{order.customerName || 'Guest'}</div>
+                          <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>📱 {order.mobile}</div>
+                        </td>
+                        <td>
+                          <span style={{
+                            fontSize: 11,
+                            fontWeight: 600,
+                            padding: '2px 6px',
+                            borderRadius: 4,
+                            background: order.store ? 'rgba(59, 130, 246, 0.15)' : 'rgba(168, 85, 247, 0.15)',
+                            color: order.store ? 'var(--info)' : 'var(--accent)'
+                          }}>
+                            {order.store?.name || 'GLOBAL'}
+                          </span>
+                        </td>
+                        <td>
+                          {order.items.slice(0, 2).map((i, idx) => (
+                            <div key={idx} style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                              {i.name} × {i.quantity}
+                            </div>
+                          ))}
+                          {order.items.length > 2 && (
+                            <div style={{ fontSize: 11, color: 'var(--text-muted)', fontStyle: 'italic' }}>
+                              + {order.items.length - 2} more...
+                            </div>
+                          )}
+                        </td>
+                        <td className="text-accent fw-bold">₹{order.totalAmount}</td>
+                        <td>
+                          <div style={{ fontSize: 12, maxWidth: 220, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={order.address}>
+                            🏠 {order.address || 'No address'}
+                          </div>
+                          <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
+                            <a
+                              href={`https://www.google.com/maps?q=${order.latitude},${order.longitude}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              style={{ fontSize: 11, color: 'var(--accent)', textDecoration: 'underline' }}
+                            >
+                              📍 View on Maps
+                            </a>
+                            <button
+                              onClick={() => handleShare(order)}
+                              style={{ background: 'none', border: 'none', padding: 0, fontSize: 11, color: 'var(--info)', textDecoration: 'underline', cursor: 'pointer' }}
+                            >
+                              📤 Share Details
+                            </button>
+                          </div>
+                        </td>
+                        <td style={{ color: 'var(--text-muted)', fontSize: 12 }}>
+                          {new Date(order.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
+                        </td>
+                        <td style={{ color: 'var(--text-muted)', fontSize: 12, whiteSpace: 'nowrap' }}>
+                          {new Date(order.createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true })}
+                        </td>
+                        <td>
+                          <select
+                            className="form-input"
+                            value={order.status}
+                            disabled={updating === order._id}
+                            onChange={(e) => handleStatusChange(order._id, e.target.value)}
+                            style={{
+                              padding: '6px 10px',
+                              fontSize: 12,
+                              borderRadius: 6,
+                              border: '1px solid var(--border)',
+                              background: 'var(--bg-card)',
+                              color: '#ffffff',
+                              width: 'auto',
+                              cursor: 'pointer'
+                            }}
+                          >
+                            {STATUS_OPTIONS.map((opt) => (
+                              <option key={opt.value} value={opt.value}>
+                                {opt.label}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
-          </div>
+
+            {/* Mobile Native App Cards View */}
+            <div className="orders-mobile-cards">
+              {orders.map((order) => (
+                <div key={order._id} className="mobile-order-card">
+                  <div className="mobile-order-header">
+                    <div>
+                      <Link href={`/orders/${order._id}`} className="mobile-order-id">
+                        #{order._id.slice(-6).toUpperCase()}
+                      </Link>
+                      <div className="mobile-order-time">
+                        🕒 {new Date(order.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}, {new Date(order.createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true })}
+                      </div>
+                    </div>
+                    <span className="mobile-order-amount">₹{order.totalAmount}</span>
+                  </div>
+
+                  <div className="mobile-order-customer">
+                    <div>
+                      <div className="customer-name">{order.customerName || 'Guest Customer'}</div>
+                      <a href={`tel:${order.mobile}`} className="customer-phone" onClick={(e) => e.stopPropagation()}>
+                        📞 {order.mobile} (Tap to Call)
+                      </a>
+                    </div>
+                    {order.store?.name && (
+                      <span className="mobile-store-badge">
+                        🏪 {order.store.name}
+                      </span>
+                    )}
+                  </div>
+
+                  {order.address && (
+                    <div className="mobile-order-address">
+                      🏠 {order.address}
+                    </div>
+                  )}
+
+                  <div className="mobile-order-items">
+                    {order.items.map((i, idx) => (
+                      <span key={idx} className="item-pill">
+                        {i.name} × <strong>{i.quantity}</strong>
+                      </span>
+                    ))}
+                  </div>
+
+                  <div className="mobile-order-footer">
+                    <div className="mobile-order-actions">
+                      <a
+                        href={`https://www.google.com/maps?q=${order.latitude},${order.longitude}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="btn btn-secondary btn-sm"
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                      >
+                        📍 Maps
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => handleShare(order)}
+                        className="btn btn-secondary btn-sm"
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                      >
+                        📤 Share
+                      </button>
+                    </div>
+
+                    <select
+                      className="form-input mobile-status-select"
+                      value={order.status}
+                      disabled={updating === order._id}
+                      onChange={(e) => handleStatusChange(order._id, e.target.value)}
+                    >
+                      {STATUS_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </>
         )}
       </div>
 

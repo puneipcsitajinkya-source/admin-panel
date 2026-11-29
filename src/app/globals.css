@@ -816,7 +816,9 @@ select.form-input {
   border-top: 1px solid var(--border);
 }
 
-/* Mobile responsive navigation & layout */
+/* ============================================================
+   MOBILE RESPONSIVE SYSTEM (Phones & Tablets)
+   ============================================================ */
 .mobile-nav-toggle {
   display: none;
 }
@@ -828,32 +830,52 @@ select.form-input {
 }
 
 @media (max-width: 768px) {
+  /* Prevent horizontal scroll blowouts on small screens */
+  html, body {
+    overflow-x: hidden;
+    width: 100%;
+    position: relative;
+  }
+
+  html.sidebar-active {
+    overflow: hidden;
+  }
+
+  /* Floating touch-friendly hamburger toggle */
   .mobile-nav-toggle {
     display: flex;
     align-items: center;
     justify-content: center;
     position: fixed;
-    top: 12px;
-    left: 16px;
-    width: 40px;
-    height: 40px;
-    border-radius: 8px;
+    top: 10px;
+    left: 12px;
+    width: 42px;
+    height: 42px;
+    border-radius: 10px;
     background: var(--bg-card);
     border: 1px solid var(--border);
     color: var(--text-primary);
-    font-size: 20px;
-    z-index: 90;
+    font-size: 18px;
+    z-index: 1001;
     cursor: pointer;
-    box-shadow: var(--shadow);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+    transition: background 0.2s, transform 0.15s;
+    -webkit-tap-highlight-color: transparent;
   }
 
+  .mobile-nav-toggle:active {
+    transform: scale(0.95);
+    background: var(--bg-hover);
+  }
+
+  /* Backdrop blur */
   .sidebar-backdrop {
     display: block;
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.65);
-    backdrop-filter: blur(4px);
-    z-index: 998;
+    background: rgba(0, 0, 0, 0.7);
+    backdrop-filter: blur(5px);
+    z-index: 1050;
     opacity: 0;
     pointer-events: none;
     transition: opacity 0.3s ease;
@@ -864,10 +886,13 @@ select.form-input {
     pointer-events: auto;
   }
 
+  /* Slide-in Sidebar Drawer */
   .sidebar {
+    width: 280px;
+    max-width: 85vw;
     transform: translateX(-100%);
-    z-index: 999;
-    box-shadow: 24px 0 60px rgba(0, 0, 0, 0.6);
+    z-index: 1100;
+    box-shadow: 16px 0 50px rgba(0, 0, 0, 0.8);
     transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   }
 
@@ -880,85 +905,543 @@ select.form-input {
     align-items: center;
     justify-content: center;
     position: absolute;
-    top: 16px;
+    top: 18px;
     right: 16px;
-    width: 32px;
-    height: 32px;
+    width: 34px;
+    height: 34px;
     border-radius: 8px;
     background: var(--bg-hover);
     border: 1px solid var(--border);
     color: var(--text-secondary);
     font-size: 16px;
     cursor: pointer;
+    transition: background 0.2s;
   }
 
+  .sidebar-close:active {
+    background: rgba(239, 68, 68, 0.25);
+    color: var(--danger);
+  }
+
+  .nav-item {
+    padding: 12px 14px;
+    font-size: 15px;
+  }
+
+  /* Main Content Area */
   .main-content {
-    margin-left: 0;
-  }
-
-  .topbar {
-    padding: 16px !important;
-    flex-direction: column !important;
-    align-items: stretch !important;
-    gap: 12px !important;
-  }
-
-  .topbar > div {
-    flex-direction: column !important;
-    align-items: stretch !important;
-    gap: 8px !important;
+    margin-left: 0 !important;
     width: 100% !important;
+    min-width: 0 !important;
+    overflow-x: hidden !important;
   }
 
-  /* Allow nested flex rows (like search bar buttons) to retain flex layout but wrap if needed */
+  /* Sticky Topbar with integrated hamburger spacing */
+  .topbar {
+    padding: 12px 14px 12px 64px !important;
+    flex-wrap: wrap !important;
+    gap: 10px !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+  }
+
+  .topbar-title {
+    font-size: 16px !important;
+    margin: 0 !important;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .topbar-badge {
+    font-size: 11px;
+    padding: 3px 8px;
+  }
+
+  /* Ensure child flex groups wrap cleanly instead of blowing out */
+  .topbar > div,
   .topbar div {
     min-width: 0 !important;
   }
 
-  .topbar-title {
-    margin-left: 40px !important; /* Make room for floating hamburger toggle */
-    margin-bottom: 4px;
+  .topbar input,
+  .topbar select {
+    font-size: 13px !important;
   }
 
   .page-content {
-    padding: 16px;
+    padding: 14px 12px !important;
+    overflow-x: hidden;
   }
 
-  /* Layout grids stacking */
+  /* Stats Grid on Dashboard: 2-column touch-friendly cards */
   .stats-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+    margin-bottom: 18px !important;
   }
 
+  .stat-card {
+    padding: 12px !important;
+    gap: 10px !important;
+    border-radius: 10px !important;
+  }
+
+  .stat-icon {
+    width: 38px !important;
+    height: 38px !important;
+    font-size: 17px !important;
+    border-radius: 8px !important;
+  }
+
+  .stat-label {
+    font-size: 11px !important;
+  }
+
+  .stat-value {
+    font-size: 18px !important;
+  }
+
+  /* Product Grid: Crisp 2-column e-commerce grid */
   .product-grid {
-    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-    gap: 12px;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
   }
 
-  /* Override custom inline grid layouts to stack vertically on mobile viewports */
+  .product-card {
+    border-radius: 10px !important;
+  }
+
+  .product-card-img,
+  .product-card-img-placeholder {
+    height: 125px !important;
+    font-size: 36px !important;
+  }
+
+  .product-card-body {
+    padding: 10px !important;
+  }
+
+  .product-card-name {
+    font-size: 13px !important;
+    line-height: 1.3 !important;
+    height: 34px !important;
+    overflow: hidden !important;
+    display: -webkit-box !important;
+    -webkit-line-clamp: 2 !important;
+    -webkit-box-orient: vertical !important;
+    margin-bottom: 4px !important;
+  }
+
+  .product-card-price {
+    font-size: 15px !important;
+    font-weight: 700 !important;
+  }
+
+  .product-card-category {
+    font-size: 10px !important;
+    margin-bottom: 4px !important;
+  }
+
+  .product-card-actions {
+    gap: 6px !important;
+    margin-top: 8px !important;
+  }
+
+  .product-card-actions .btn {
+    padding: 6px 8px !important;
+    font-size: 11px !important;
+  }
+
+  /* Form & Multi-Column Page Layouts Stacking */
   div[style*="grid-template-columns"],
   div[style*="gridTemplateColumns"],
-  .page-content[style*="grid-template-columns"] {
+  .page-content[style*="grid-template-columns"],
+  .page-content[style*="gridTemplateColumns"],
+  form[style*="grid-template-columns"],
+  form[style*="gridTemplateColumns"] {
     grid-template-columns: 1fr !important;
-    gap: 16px !important;
+    gap: 14px !important;
+    padding: 0 !important;
   }
 
-  /* Ensure card header forms wrap if needed */
-  .card-header {
-    flex-wrap: wrap;
-    gap: 10px;
+  form div[style*="display: flex"],
+  form div[style*="display:flex"] {
+    flex-wrap: wrap !important;
   }
 
-  /* Ensure table wrappers take full width and scroll */
-  .table-wrapper {
+  .form-row {
+    grid-template-columns: 1fr !important;
+    gap: 12px !important;
+  }
+
+  .form-group {
+    margin-bottom: 14px;
     width: 100%;
-    overflow-x: auto;
+  }
+
+  .form-input,
+  input.form-input,
+  select.form-input,
+  textarea.form-input {
+    width: 100% !important;
+    font-size: 14px !important;
+    padding: 10px 12px !important;
+  }
+
+  /* Tables: Horizontal touch scroll with zero page clipping */
+  .table-wrapper {
+    width: 100% !important;
+    max-width: 100% !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch !important;
+    display: block !important;
+    border-radius: var(--radius-sm);
+  }
+
+  table {
+    min-width: 580px;
+  }
+
+  table th,
+  table td {
+    padding: 10px 12px !important;
+    font-size: 12px !important;
+    white-space: nowrap;
+  }
+
+  /* Cards */
+  .card {
+    border-radius: 12px !important;
+  }
+
+  .card-header {
+    padding: 14px 16px !important;
+    flex-wrap: wrap !important;
+    gap: 10px !important;
+  }
+
+  .card-body {
+    padding: 14px 16px !important;
+  }
+
+  /* Modals: Clean mobile sheet */
+  .modal-overlay {
+    padding: 12px !important;
+  }
+
+  .modal {
+    width: 100% !important;
+    max-width: calc(100vw - 24px) !important;
+    max-height: 88vh !important;
+    border-radius: 14px !important;
+  }
+
+  .modal-header {
+    padding: 14px 16px !important;
+  }
+
+  .modal-body {
+    padding: 14px 16px !important;
+  }
+
+  .modal-footer {
+    padding: 12px 16px !important;
+    flex-direction: column-reverse !important;
+    gap: 8px !important;
+  }
+
+  .modal-footer .btn {
+    width: 100% !important;
+    justify-content: center !important;
+  }
+
+  /* Toast Notification: bottom bar on mobile */
+  .toast {
+    left: 12px !important;
+    right: 12px !important;
+    bottom: 16px !important;
+    width: auto !important;
+    max-width: none !important;
+    justify-content: space-between !important;
+    padding: 12px 14px !important;
+    font-size: 13px !important;
+    border-radius: 10px !important;
+  }
+
+  /* Buttons: thumb-friendly touch sizing */
+  .btn {
+    padding: 9px 14px;
+    font-size: 13px;
+  }
+
+  .btn-sm {
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+
+  /* Tab bars: horizontal swipe */
+  .tabs-wrapper,
+  div[style*="overflow-x: auto"],
+  div[style*="overflowX: auto"] {
     -webkit-overflow-scrolling: touch;
   }
 
-  /* Ensure table elements wrap text or scale down */
-  table th, table td {
-    padding: 12px 14px !important;
-    white-space: nowrap;
+  /* Prevent iOS Safari auto-zoom on input focus */
+  input[type="text"],
+  input[type="number"],
+  input[type="password"],
+  input[type="email"],
+  input[type="search"],
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
+/* ============================================================
+   MOBILE BOTTOM APP NAVIGATION BAR
+   ============================================================ */
+.mobile-bottom-nav {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .mobile-bottom-nav {
+    display: flex;
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: 60px;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    background: rgba(17, 24, 39, 0.94);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-top: 1px solid var(--border);
+    z-index: 1000;
+    justify-content: space-around;
+    align-items: center;
+    box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.4);
+  }
+
+  .mobile-bottom-tab {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    flex: 1;
+    height: 100%;
+    color: var(--text-muted);
+    font-size: 11px;
+    font-weight: 500;
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    text-decoration: none;
+    transition: color 0.15s ease;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .mobile-bottom-tab .mobile-tab-icon {
+    font-size: 18px;
+    line-height: 1;
+    transition: transform 0.15s ease;
+  }
+
+  .mobile-bottom-tab .mobile-tab-label {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.2px;
+  }
+
+  .mobile-bottom-tab.active {
+    color: var(--accent);
+  }
+
+  .mobile-bottom-tab.active .mobile-tab-icon {
+    transform: scale(1.15);
+  }
+
+  .mobile-bottom-tab:active {
+    opacity: 0.7;
+  }
+
+  /* Leave bottom padding so content is never covered by bottom nav */
+  .main-content {
+    padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+}
+
+/* ============================================================
+   ORDERS: NATIVE MOBILE CARDS VIEW
+   ============================================================ */
+.orders-mobile-cards {
+  display: none;
+}
+.orders-desktop-table {
+  display: block;
+}
+
+@media (max-width: 768px) {
+  .orders-desktop-table {
+    display: none !important;
+  }
+
+  .orders-mobile-cards {
+    display: flex !important;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .mobile-order-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
+    transition: border-color 0.2s ease;
+  }
+
+  .mobile-order-card:active {
+    border-color: var(--accent);
+  }
+
+  .mobile-order-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    padding-bottom: 10px;
+  }
+
+  .mobile-order-id {
+    font-family: monospace;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--accent);
+  }
+
+  .mobile-order-time {
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-top: 2px;
+  }
+
+  .mobile-order-amount {
+    font-size: 18px;
+    font-weight: 800;
+    color: #4ade80;
+    text-align: right;
+  }
+
+  .mobile-order-customer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .customer-name {
+    font-weight: 600;
+    font-size: 14px;
+    color: var(--text-primary);
+  }
+
+  .customer-phone {
+    font-size: 12px;
+    color: var(--info);
+    text-decoration: underline;
+    display: inline-block;
+    margin-top: 2px;
+  }
+
+  .mobile-store-badge {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 3px 8px;
+    border-radius: 6px;
+    background: rgba(59, 130, 246, 0.15);
+    color: var(--info);
+  }
+
+  .mobile-order-address {
+    font-size: 12px;
+    color: var(--text-secondary);
+    background: var(--bg-secondary);
+    padding: 8px 10px;
+    border-radius: 8px;
+    line-height: 1.35;
+    border: 1px solid rgba(255, 255, 255, 0.04);
+  }
+
+  .mobile-order-items {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .item-pill {
+    font-size: 11px;
+    padding: 3px 8px;
+    border-radius: 6px;
+    background: var(--bg-hover);
+    color: var(--text-secondary);
+    border: 1px solid var(--border);
+  }
+
+  .item-pill strong {
+    color: var(--text-primary);
+  }
+
+  .mobile-order-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    padding-top: 8px;
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+  }
+
+  .mobile-order-actions {
+    display: flex;
+    gap: 8px;
+  }
+
+  .mobile-status-select {
+    padding: 6px 10px !important;
+    font-size: 12px !important;
+    border-radius: 8px !important;
+    border: 1px solid var(--border) !important;
+    background: var(--bg-secondary) !important;
+    color: #ffffff !important;
+    width: auto !important;
+    flex: 1;
+    max-width: 140px;
+    font-weight: 600;
+  }
+}
+
+/* Extra small mobile screens (iPhone SE, small Androids < 380px) */
+@media (max-width: 380px) {
+  .product-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  .product-card-img,
+  .product-card-img-placeholder {
+    height: 160px !important;
+  }
+
+  .stats-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  .topbar {
+    padding-left: 58px !important;
   }
 }
 
