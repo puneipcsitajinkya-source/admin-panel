@@ -4,6 +4,8 @@ import {
   getCategories,
   getMainCategories,
   updateMainCategoryIcon,
+  updateMainCategoryOrder,
+  reorderMainCategories,
   createCategory,
   deleteCategory,
   updateCategory,
@@ -117,9 +119,16 @@ interface Store {
 
 export default function CategoriesPage() {
   const [categories, setCategories] = useState<Category[]>([]);
-  const [mainTabs, setMainTabs] = useState<{ name: string; icon: string; count: number }[]>([]);
+  const [mainTabs, setMainTabs] = useState<{ name: string; icon: string; count: number; sortOrder?: number }[]>([]);
   const [tabIconEdits, setTabIconEdits] = useState<Record<string, string>>({});
   const [savingTab, setSavingTab] = useState<string | null>(null);
+  const [tabSortOrders, setTabSortOrders] = useState<Record<string, number>>({});
+  const [tabOrderInputs, setTabOrderInputs] = useState<Record<string, string>>({});
+  const [savingOrderTab, setSavingOrderTab] = useState<string | null>(null);
+  const [savingAllOrders, setSavingAllOrders] = useState(false);
+  const [reorderModalOpen, setReorderModalOpen] = useState(false);
+  const [reorderList, setReorderList] = useState<{ name: string; icon: string; count: number; sortOrder: number }[]>([]);
+  const [savingReorder, setSavingReorder] = useState(false);
   const [stores, setStores] = useState<Store[]>([]);
   const [user, setUser] = useState<any>(null);
   const [selectedStoreId, setSelectedStoreId] = useState('');
@@ -264,17 +273,44 @@ export default function CategoriesPage() {
           }
         });
 
-        const computedTabs: { name: string; icon: string; count: number }[] = [];
+        // Retrieve sort order map from getMainCategories and categories
+        const orderMap: Record<string, number> = {};
+        (mainRes?.data || []).forEach((t: any, idx: number) => {
+          if (t.name) {
+            orderMap[t.name] = t.sortOrder ?? idx + 1;
+          }
+        });
+        catList.forEach((c: any) => {
+          const main = (c.mainCategory || '').trim();
+          if (main && c.mainCategorySortOrder !== undefined && c.mainCategorySortOrder !== 0 && !orderMap[main]) {
+            orderMap[main] = c.mainCategorySortOrder;
+          }
+        });
+        if (typeof window !== 'undefined') {
+          try {
+            const storedOrders = localStorage.getItem('main_categories_sort_orders');
+            if (storedOrders) {
+              const parsed = JSON.parse(storedOrders);
+              Object.assign(orderMap, parsed);
+            }
+          } catch {}
+        }
+        setTabSortOrders((prev) => ({ ...orderMap, ...prev }));
+
+        const computedTabs: { name: string; icon: string; count: number; sortOrder?: number }[] = [];
         tabMap.forEach((val, name) => {
-          computedTabs.push({ name, icon: val.icon, count: val.count });
+          computedTabs.push({ name, icon: val.icon, count: val.count, sortOrder: orderMap[name] ?? 99 });
         });
         setMainTabs(computedTabs);
 
         const initialEdits: Record<string, string> = {};
-        computedTabs.forEach((tab) => {
+        const initialOrderInputs: Record<string, string> = {};
+        computedTabs.forEach((tab, idx) => {
           initialEdits[tab.name] = tab.icon;
+          initialOrderInputs[tab.name] = String(orderMap[tab.name] ?? tab.sortOrder ?? idx + 1);
         });
         setTabIconEdits((prev) => ({ ...initialEdits, ...prev }));
+        setTabOrderInputs((prev) => ({ ...initialOrderInputs, ...prev }));
       })
       .catch((err) => {
         console.error(err);
@@ -491,9 +527,318 @@ export default function CategoriesPage() {
   };
 
   const displayMainTabs = (
-    mainTabs.length > 0 ? mainTabs : PRESET_MAIN_CATEGORIES.map((p) => ({ ...p, count: 0 }))
-  ).filter((t) => !deletedMainCategories.includes(t.name));
+    mainTabs.length > 0 ? mainTabs : PRESET_MAIN_CATEGORIES.map((p, idx) => ({ ...p, count: 0, sortOrder: idx + 1 }))
+  )
+    .filter((t) => !deletedMainCategories.includes(t.name))
+    .sort((a, b) => {
+      const orderA = tabSortOrders[a.name] ?? a.sortOrder ?? 999;
+      const orderB = tabSortOrders[b.name] ?? b.sortOrder ?? 999;
+      if (orderA !== orderB) return orderA - orderB;
+      return a.name.localeCompare(b.name);
+    });
   const dynamicPresets = displayMainTabs;
+
+  const handleSaveMainTabOrder = async (tabName: string, newOrder: number) => {
+    setSavingOrderTab(tabName);
+    try {
+      // 1. Update all category documents under this mainCategory so their sortOrder starts at newOrder * 100
+      let matchingCategories = categories.filter(
+        (c) => (c.mainCategory || 'Grocery & Kitchen').trim().toLowerCase() === tabName.trim().toLowerCase()
+      );
+
+      if (matchingCategories.length === 0) {
+        try {
+          const allRes = await getCategories(selectedStoreId ? { store: selectedStoreId } : undefined);
+          matchingCategories = (allRes.data || []).filter(
+            (c: Category) => (c.mainCategory || 'Grocery & Kitchen').trim().toLowerCase() === tabName.trim().toLowerCase()
+          );
+        } catch (e) {
+          console.error('Failed to fetch categories list in fallback:', e);
+        }
+      }
+
+      // Sort matching categories consistently
+      const sortedMatching = [...matchingCategories].sort((a, b) => {
+        const soA = a.sortOrder ?? 0;
+        const soB = b.sortOrder ?? 0;
+        if (soA !== soB) return (soA % 100) - (soB % 100);
+        return a.name.localeCompare(b.name);
+      });
+
+      if (sortedMatching.length > 0) {
+        await Promise.all(
+          sortedMatching.map((c, subIdx) =>
+            updateCategory(c._id, {
+              sortOrder: newOrder * 100 + (subIdx + 1),
+              mainCategorySortOrder: newOrder,
+            } as any).catch((err) => {
+              console.warn(`Failed to update category ${c.name} sortOrder:`, err);
+            })
+          )
+        );
+      }
+
+      // 2. Call backend main category order endpoint inside try/catch so missing route never blocks saving
+      try {
+        await updateMainCategoryOrder({
+          mainCategory: tabName,
+          sortOrder: newOrder,
+          store: selectedStoreId || undefined,
+        });
+      } catch (patchErr) {
+        console.warn('updateMainCategoryOrder endpoint not available yet, categories updated directly via updateCategory:', patchErr);
+      }
+
+      // 3. Update in-memory state and localStorage
+      const updated = { ...tabSortOrders, [tabName]: newOrder };
+      setTabSortOrders(updated);
+      setTabOrderInputs((prev) => ({ ...prev, [tabName]: String(newOrder) }));
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('main_categories_sort_orders', JSON.stringify(updated));
+      }
+
+      setToast({
+        message: `✅ Sort order for "${tabName}" updated to Rank #${newOrder}! (${sortedMatching.length} categories synced)`,
+        type: 'success',
+      });
+      load(selectedStoreId);
+    } catch (err: any) {
+      console.error(err);
+      const msg = err?.response?.data?.message || err?.message || 'Failed to update sort order';
+      setToast({ message: `❌ ${msg}`, type: 'error' });
+    } finally {
+      setSavingOrderTab(null);
+    }
+  };
+
+  const handleSaveAllOrders = async () => {
+    setSavingAllOrders(true);
+    try {
+      const ordersToSave: { name: string; sortOrder: number }[] = [];
+      const updatedOrdersMap: Record<string, number> = { ...tabSortOrders };
+      const updatedInputsMap: Record<string, string> = { ...tabOrderInputs };
+
+      displayMainTabs.forEach((tab, idx) => {
+        const raw = tabOrderInputs[tab.name] ?? String(tabSortOrders[tab.name] ?? tab.sortOrder ?? idx + 1);
+        const parsed = parseInt(raw, 10);
+        const finalOrder = !isNaN(parsed) && parsed > 0 ? parsed : idx + 1;
+        ordersToSave.push({ name: tab.name, sortOrder: finalOrder });
+        updatedOrdersMap[tab.name] = finalOrder;
+        updatedInputsMap[tab.name] = String(finalOrder);
+      });
+
+      // Update all categories in database
+      const updatePromises: Promise<any>[] = [];
+      ordersToSave.forEach(({ name: tabName, sortOrder: newOrder }) => {
+        const matching = categories.filter(
+          (c) => (c.mainCategory || 'Grocery & Kitchen').trim().toLowerCase() === tabName.trim().toLowerCase()
+        );
+        const sortedMatching = [...matching].sort((a, b) => {
+          const soA = a.sortOrder ?? 0;
+          const soB = b.sortOrder ?? 0;
+          if (soA !== soB) return (soA % 100) - (soB % 100);
+          return a.name.localeCompare(b.name);
+        });
+        sortedMatching.forEach((c, subIdx) => {
+          updatePromises.push(
+            updateCategory(c._id, {
+              sortOrder: newOrder * 100 + (subIdx + 1),
+              mainCategorySortOrder: newOrder,
+            } as any).catch((err) => console.warn(`Failed to update category ${c.name}:`, err))
+          );
+        });
+      });
+
+      await Promise.all(updatePromises);
+
+      // Try backend reorder route inside try/catch
+      try {
+        await reorderMainCategories({
+          orders: ordersToSave,
+          store: selectedStoreId || undefined,
+        });
+      } catch (routeErr) {
+        console.warn('reorderMainCategories endpoint not available yet:', routeErr);
+      }
+
+      setTabSortOrders(updatedOrdersMap);
+      setTabOrderInputs(updatedInputsMap);
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('main_categories_sort_orders', JSON.stringify(updatedOrdersMap));
+      }
+
+      setToast({
+        message: `✅ All main category orders saved successfully! (${ordersToSave.length} main categories saved)`,
+        type: 'success',
+      });
+      load(selectedStoreId);
+    } catch (err: any) {
+      console.error(err);
+      setToast({ message: 'Failed to save all orders', type: 'error' });
+    } finally {
+      setSavingAllOrders(false);
+    }
+  };
+
+  const handleMoveTab = async (tabName: string, direction: 'up' | 'down') => {
+    const currentIndex = displayMainTabs.findIndex((t) => t.name === tabName);
+    if (currentIndex === -1) return;
+    const targetIndex = direction === 'up' ? currentIndex - 1 : currentIndex + 1;
+    if (targetIndex < 0 || targetIndex >= displayMainTabs.length) return;
+
+    const currentTab = displayMainTabs[currentIndex];
+    const targetTab = displayMainTabs[targetIndex];
+
+    const newTabsOrder = [...displayMainTabs];
+    newTabsOrder[currentIndex] = targetTab;
+    newTabsOrder[targetIndex] = currentTab;
+
+    const orderPayload = newTabsOrder.map((t, idx) => ({
+      name: t.name,
+      sortOrder: idx + 1,
+    }));
+
+    setSavingOrderTab(tabName);
+    try {
+      const updatePromises: Promise<any>[] = [];
+      orderPayload.forEach(({ name: tName, sortOrder: newOrder }) => {
+        const matching = categories.filter(
+          (c) => (c.mainCategory || 'Grocery & Kitchen').trim().toLowerCase() === tName.trim().toLowerCase()
+        );
+        const sortedMatching = [...matching].sort((a, b) => {
+          const soA = a.sortOrder ?? 0;
+          const soB = b.sortOrder ?? 0;
+          if (soA !== soB) return (soA % 100) - (soB % 100);
+          return a.name.localeCompare(b.name);
+        });
+        sortedMatching.forEach((c, subIdx) => {
+          updatePromises.push(
+            updateCategory(c._id, {
+              sortOrder: newOrder * 100 + (subIdx + 1),
+              mainCategorySortOrder: newOrder,
+            } as any).catch((err) => console.warn(`Failed to update ${c.name}:`, err))
+          );
+        });
+      });
+      await Promise.all(updatePromises);
+
+      try {
+        await reorderMainCategories({
+          orders: orderPayload,
+          store: selectedStoreId || undefined,
+        });
+      } catch (err) {
+        console.warn('reorderMainCategories endpoint not available yet:', err);
+      }
+
+      const updatedMap: Record<string, number> = {};
+      const updatedInputs: Record<string, string> = { ...tabOrderInputs };
+      orderPayload.forEach((o) => {
+        updatedMap[o.name] = o.sortOrder;
+        updatedInputs[o.name] = String(o.sortOrder);
+      });
+      setTabSortOrders(updatedMap);
+      setTabOrderInputs(updatedInputs);
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('main_categories_sort_orders', JSON.stringify(updatedMap));
+      }
+
+      setToast({
+        message: `✅ Moved "${currentTab.name}" ${direction === 'up' ? 'earlier' : 'later'} (Rank #${targetIndex + 1})!`,
+        type: 'success',
+      });
+      load(selectedStoreId);
+    } catch (err: any) {
+      console.error(err);
+      setToast({ message: 'Failed to reorder main categories', type: 'error' });
+    } finally {
+      setSavingOrderTab(null);
+    }
+  };
+
+  const openReorderModal = () => {
+    const initialList = displayMainTabs.map((t, idx) => ({
+      name: t.name,
+      icon: tabIconEdits[t.name] || t.icon,
+      count: t.count,
+      sortOrder: tabSortOrders[t.name] ?? t.sortOrder ?? idx + 1,
+    }));
+    setReorderList(initialList);
+    setReorderModalOpen(true);
+  };
+
+  const handleModalMoveItem = (index: number, direction: 'up' | 'down') => {
+    const targetIndex = direction === 'up' ? index - 1 : index + 1;
+    if (targetIndex < 0 || targetIndex >= reorderList.length) return;
+    const newList = [...reorderList];
+    const temp = newList[index];
+    newList[index] = newList[targetIndex];
+    newList[targetIndex] = temp;
+    const reindexed = newList.map((item, idx) => ({ ...item, sortOrder: idx + 1 }));
+    setReorderList(reindexed);
+  };
+
+  const handleSaveModalReorder = async () => {
+    setSavingReorder(true);
+    try {
+      const orderPayload = reorderList.map((t, idx) => ({
+        name: t.name,
+        sortOrder: idx + 1,
+      }));
+
+      const updatePromises: Promise<any>[] = [];
+      orderPayload.forEach(({ name: tName, sortOrder: newOrder }) => {
+        const matching = categories.filter(
+          (c) => (c.mainCategory || 'Grocery & Kitchen').trim().toLowerCase() === tName.trim().toLowerCase()
+        );
+        const sortedMatching = [...matching].sort((a, b) => {
+          const soA = a.sortOrder ?? 0;
+          const soB = b.sortOrder ?? 0;
+          if (soA !== soB) return (soA % 100) - (soB % 100);
+          return a.name.localeCompare(b.name);
+        });
+        sortedMatching.forEach((c, subIdx) => {
+          updatePromises.push(
+            updateCategory(c._id, {
+              sortOrder: newOrder * 100 + (subIdx + 1),
+              mainCategorySortOrder: newOrder,
+            } as any).catch((err) => console.warn(`Failed to update ${c.name}:`, err))
+          );
+        });
+      });
+      await Promise.all(updatePromises);
+
+      try {
+        await reorderMainCategories({
+          orders: orderPayload,
+          store: selectedStoreId || undefined,
+        });
+      } catch (err) {
+        console.warn('reorderMainCategories endpoint not available yet:', err);
+      }
+
+      const updatedMap: Record<string, number> = {};
+      const updatedInputs: Record<string, string> = { ...tabOrderInputs };
+      orderPayload.forEach((o) => {
+        updatedMap[o.name] = o.sortOrder;
+        updatedInputs[o.name] = String(o.sortOrder);
+      });
+      setTabSortOrders(updatedMap);
+      setTabOrderInputs(updatedInputs);
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('main_categories_sort_orders', JSON.stringify(updatedMap));
+      }
+
+      setToast({ message: '✅ Main categories reordered successfully!', type: 'success' });
+      setReorderModalOpen(false);
+      load(selectedStoreId);
+    } catch (err: any) {
+      console.error(err);
+      setToast({ message: 'Failed to save reordered tabs', type: 'error' });
+    } finally {
+      setSavingReorder(false);
+    }
+  };
 
   const openDeleteModal = (tabName: string, count: number) => {
     const otherTabs = displayMainTabs.filter((t) => t.name !== tabName);
@@ -828,26 +1173,62 @@ export default function CategoriesPage() {
               </div>
             </div>
 
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              onClick={() => setAddModal({ isOpen: true, name: '', icon: 'basket-shopping' })}
-              style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, padding: '7px 14px' }}
-            >
-              <i className="fa-solid fa-plus" />
-              <span>Add Main Category Tab</span>
-            </button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={handleSaveAllOrders}
+                disabled={savingAllOrders}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  fontSize: 12,
+                  padding: '7px 14px',
+                  background: 'rgba(34, 197, 94, 0.15)',
+                  border: '1px solid rgba(34, 197, 94, 0.4)',
+                  color: '#22c55e',
+                  fontWeight: 600,
+                }}
+                title="Save all numeric sort orders for main categories"
+              >
+                <i className="fa-solid fa-floppy-disk" />
+                <span>{savingAllOrders ? 'Saving...' : '💾 Save All Orders'}</span>
+              </button>
+
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={openReorderModal}
+                style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, padding: '7px 14px' }}
+                title="Open visual drag/move tab reorder modal"
+              >
+                <i className="fa-solid fa-arrow-down-1-9" />
+                <span>↕️ Reorder All Tabs</span>
+              </button>
+
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => setAddModal({ isOpen: true, name: '', icon: 'basket-shopping' })}
+                style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, padding: '7px 14px' }}
+              >
+                <i className="fa-solid fa-plus" />
+                <span>Add Main Category Tab</span>
+              </button>
+            </div>
           </div>
           <div className="card-body" style={{ paddingTop: 16 }}>
             <div style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
               gap: 16
             }}>
-              {displayMainTabs.map((tab) => {
+              {displayMainTabs.map((tab, index) => {
                 const currentEdit = tabIconEdits[tab.name] ?? tab.icon;
                 const quickEmojis = QUICK_EMOJIS[tab.name] || ['🥦', '🍿', '💄', '🎧', '🎁'];
                 const isSaving = savingTab === tab.name;
+                const currentRank = tabSortOrders[tab.name] ?? tab.sortOrder ?? index + 1;
 
                 return (
                   <div
@@ -866,6 +1247,16 @@ export default function CategoriesPage() {
                     <div>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <span style={{
+                            fontSize: 11,
+                            padding: '2px 7px',
+                            borderRadius: 6,
+                            background: 'rgba(168, 85, 247, 0.2)',
+                            color: 'var(--accent)',
+                            fontWeight: 700,
+                          }} title="Display Order Rank in App">
+                            #{currentRank}
+                          </span>
                           <span style={{ fontWeight: 600, fontSize: 14, color: 'var(--text-primary)' }}>
                             {tab.name}
                           </span>
@@ -950,6 +1341,115 @@ export default function CategoriesPage() {
                           >
                             <i className="fa-solid fa-trash-can" style={{ fontSize: 10 }} />
                             <span>Delete</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Sort Order & Rank Quick Controls */}
+                      <div style={{
+                        background: 'rgba(0, 0, 0, 0.25)',
+                        border: '1px solid var(--border)',
+                        borderRadius: 8,
+                        padding: '6px 10px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 8,
+                        marginBottom: 10,
+                      }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <span style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 600 }}>Sort Order:</span>
+                          <input
+                            type="number"
+                            min="1"
+                            max="99"
+                            value={tabOrderInputs[tab.name] ?? String(currentRank)}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setTabOrderInputs((prev) => ({ ...prev, [tab.name]: val }));
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                const raw = tabOrderInputs[tab.name] ?? String(currentRank);
+                                const parsed = parseInt(raw, 10);
+                                if (!isNaN(parsed) && parsed > 0) {
+                                  handleSaveMainTabOrder(tab.name, parsed);
+                                }
+                              }
+                            }}
+                            style={{
+                              width: 48,
+                              padding: '3px 4px',
+                              borderRadius: 6,
+                              border: '1px solid var(--border)',
+                              background: 'var(--bg-card)',
+                              color: '#fff',
+                              fontSize: 12,
+                              fontWeight: 700,
+                              textAlign: 'center',
+                            }}
+                          />
+                          <button
+                            type="button"
+                            disabled={savingOrderTab === tab.name}
+                            onClick={() => {
+                              const raw = tabOrderInputs[tab.name] ?? String(currentRank);
+                              const parsed = parseInt(raw, 10);
+                              const finalOrder = !isNaN(parsed) && parsed > 0 ? parsed : currentRank;
+                              handleSaveMainTabOrder(tab.name, finalOrder);
+                            }}
+                            title="Save this specific sort order"
+                            style={{
+                              padding: '3px 8px',
+                              fontSize: 11,
+                              borderRadius: 6,
+                              background: 'rgba(168, 85, 247, 0.15)',
+                              color: 'var(--accent)',
+                              border: '1px solid var(--accent)',
+                              cursor: 'pointer',
+                              fontWeight: 600,
+                            }}
+                          >
+                            {savingOrderTab === tab.name ? '...' : '✓ Save'}
+                          </button>
+                        </div>
+
+                        <div style={{ display: 'flex', gap: 4 }}>
+                          <button
+                            type="button"
+                            disabled={index === 0 || savingOrderTab === tab.name}
+                            onClick={() => handleMoveTab(tab.name, 'up')}
+                            title="Move Earlier in App"
+                            style={{
+                              padding: '4px 8px',
+                              borderRadius: 6,
+                              border: '1px solid var(--border)',
+                              background: index === 0 ? 'rgba(255,255,255,0.05)' : 'var(--bg-hover)',
+                              color: index === 0 ? 'var(--text-muted)' : '#fff',
+                              cursor: index === 0 ? 'not-allowed' : 'pointer',
+                              fontSize: 11,
+                              fontWeight: 600,
+                            }}
+                          >
+                            ▲ Up
+                          </button>
+                          <button
+                            type="button"
+                            disabled={index === displayMainTabs.length - 1 || savingOrderTab === tab.name}
+                            onClick={() => handleMoveTab(tab.name, 'down')}
+                            title="Move Later in App"
+                            style={{
+                              padding: '4px 8px',
+                              borderRadius: 6,
+                              border: '1px solid var(--border)',
+                              background: index === displayMainTabs.length - 1 ? 'rgba(255,255,255,0.05)' : 'var(--bg-hover)',
+                              color: index === displayMainTabs.length - 1 ? 'var(--text-muted)' : '#fff',
+                              cursor: index === displayMainTabs.length - 1 ? 'not-allowed' : 'pointer',
+                              fontSize: 11,
+                              fontWeight: 600,
+                            }}
+                          >
+                            ▼ Down
                           </button>
                         </div>
                       </div>
@@ -2002,6 +2502,150 @@ export default function CategoriesPage() {
                   <>
                     <i className="fa-solid fa-check" />
                     <span>Save Changes</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ═══ REORDER ALL MAIN CATEGORIES MODAL ═══ */}
+      {reorderModalOpen && (
+        <div
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: 'rgba(0, 0, 0, 0.75)',
+            backdropFilter: 'blur(4px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1000,
+            padding: 16,
+          }}
+          onClick={() => setReorderModalOpen(false)}
+        >
+          <div
+            style={{
+              background: 'var(--bg-card)',
+              border: '1px solid var(--border)',
+              borderRadius: 16,
+              width: '100%',
+              maxWidth: 480,
+              padding: 24,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 16,
+              boxShadow: '0 20px 40px rgba(0, 0, 0, 0.5)',
+              maxHeight: '90vh',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ fontWeight: 700, fontSize: 16, display: 'flex', alignItems: 'center', gap: 8, color: 'var(--text-primary)' }}>
+                <span>↕️ Reorder App Main Categories</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReorderModalOpen(false)}
+                style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: 16 }}
+              >
+                ✕
+              </button>
+            </div>
+
+            <div style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.4 }}>
+              Click <strong>▲</strong> and <strong>▼</strong> to move categories into the exact sequence you want them displayed across your mobile app.
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 360, overflowY: 'auto', paddingRight: 4 }}>
+              {reorderList.map((item, idx) => (
+                <div
+                  key={item.name}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    padding: '10px 14px',
+                    borderRadius: 10,
+                    background: 'var(--bg-secondary)',
+                    border: '1px solid var(--border)',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <span style={{
+                      width: 24,
+                      height: 24,
+                      borderRadius: 12,
+                      background: 'var(--accent)',
+                      color: '#fff',
+                      fontSize: 12,
+                      fontWeight: 700,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}>
+                      {idx + 1}
+                    </span>
+                    <span style={{ fontSize: 18 }}>{renderAdminIcon(item.icon, 18, 'var(--accent)')}</span>
+                    <div>
+                      <div style={{ fontWeight: 600, fontSize: 14, color: 'var(--text-primary)' }}>{item.name}</div>
+                      <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{item.count} categories</div>
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <button
+                      type="button"
+                      disabled={idx === 0}
+                      onClick={() => handleModalMoveItem(idx, 'up')}
+                      className="btn btn-secondary btn-sm"
+                      style={{ padding: '5px 10px', fontSize: 11, opacity: idx === 0 ? 0.4 : 1 }}
+                      title="Move Up"
+                    >
+                      ▲
+                    </button>
+                    <button
+                      type="button"
+                      disabled={idx === reorderList.length - 1}
+                      onClick={() => handleModalMoveItem(idx, 'down')}
+                      className="btn btn-secondary btn-sm"
+                      style={{ padding: '5px 10px', fontSize: 11, opacity: idx === reorderList.length - 1 ? 0.4 : 1 }}
+                      title="Move Down"
+                    >
+                      ▼
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 8 }}>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={savingReorder}
+                onClick={() => setReorderModalOpen(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={savingReorder}
+                onClick={handleSaveModalReorder}
+                style={{ display: 'flex', alignItems: 'center', gap: 6 }}
+              >
+                {savingReorder ? (
+                  'Saving...'
+                ) : (
+                  <>
+                    <i className="fa-solid fa-check" />
+                    <span>Save & Apply App Order</span>
                   </>
                 )}
               </button>

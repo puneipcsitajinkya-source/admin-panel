@@ -75,6 +75,10 @@ export const getCategories = (params?: any) => api.get('/categories', { params }
 export const getMainCategories = (params?: any) => api.get('/categories/main-categories', { params });
 export const updateMainCategoryIcon = (data: { mainCategory: string; icon: string; store?: string }) =>
   api.patch('/categories/main-category-icon', data);
+export const updateMainCategoryOrder = (data: { mainCategory: string; sortOrder: number; store?: string }) =>
+  api.patch('/categories/main-category-order', data);
+export const reorderMainCategories = (data: { orders: { name: string; sortOrder: number }[]; store?: string }) =>
+  api.patch('/categories/main-categories-reorder', data);
 export const createCategory = (data: { name: string; icon?: string; showOnApp?: boolean; image?: string; images?: string[]; sortOrder?: number; store?: string; mainCategory?: string; mainCategoryIcon?: string }) => api.post('/categories', data);
 export const updateCategory = (id: string, data: { name?: string; icon?: string; showOnApp?: boolean; image?: string; images?: string[]; sortOrder?: number; store?: string; mainCategory?: string; mainCategoryIcon?: string }) =>
   api.patch(`/categories/${id}`, data);
