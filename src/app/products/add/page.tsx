@@ -113,16 +113,16 @@ export default function AddProductPage() {
         },
         description: form.description.trim(),
         price: Number(form.price),
-        mrp: Number(form.mrp),
-        discount: Number(form.discount),
+        mrp: Number(form.mrp) || Number(form.price),
+        discount: Number(form.discount) || 0,
         category: form.category.trim(),
-        subcategory: form.subcategory ? form.subcategory.trim() : undefined,
+        subcategory: form.subcategory && form.subcategory.trim() !== '' ? form.subcategory.trim() : undefined,
         image: filteredImages[0] || undefined,
         images: filteredImages,
-        unit: form.unit.trim(),
+        unit: form.unit.trim() || '1 pc',
         brand: form.brand.trim(),
         inStock: form.inStock,
-        store: form.store || undefined,
+        store: form.store && form.store.trim() !== '' ? form.store.trim() : undefined,
       });
       const newId = res.data?._id || res.data?.data?._id;
       setToast({ message: 'Product added successfully!', type: 'success' });
@@ -133,7 +133,7 @@ export default function AddProductPage() {
         router.refresh();
       }, 800);
     } catch (err: any) {
-      const errMsg = err?.response?.data?.message || 'Failed to add product';
+      const errMsg = err?.response?.data?.message || err?.message || 'Failed to add product';
       setToast({ message: errMsg, type: 'error' });
       isSubmittingRef.current = false;
       setLoading(false);
