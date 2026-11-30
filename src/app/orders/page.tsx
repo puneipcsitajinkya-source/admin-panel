@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState, useCallback, useRef } from 'react';
 import Link from 'next/link';
-import { getOrders, updateOrderStatus, getStores } from '@/services/api';
+import { getOrders, updateOrderStatus, getStores, getProducts } from '@/services/api';
 import Toast from '@/components/Toast';
 
 // ─── Inline Web Worker for Zero-Throttle Background Polling ───
@@ -131,6 +131,90 @@ function injectAlarmStyles() {
     }
   `;
   document.head.appendChild(style);
+}
+
+// ─── Client-Side Product Catalog Resolution for Orders ───
+let productsCache: any[] | null = null;
+let productsFetchPromise: Promise<any[]> | null = null;
+
+async function fetchProductsCatalog(): Promise<any[]> {
+  if (productsCache && productsCache.length > 0) return productsCache;
+  if (productsFetchPromise) return productsFetchPromise;
+  productsFetchPromise = getProducts()
+    .then((res) => {
+      productsCache = Array.isArray(res.data) ? res.data : [];
+      return productsCache;
+    })
+    .catch((err) => {
+      console.warn('Failed to fetch products catalog for enrichment:', err);
+      return [];
+    })
+    .finally(() => {
+      productsFetchPromise = null;
+    });
+  return productsFetchPromise;
+}
+
+function cleanProductName(raw: string): string {
+  if (!raw) return '';
+  return String(raw).replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
+async function enrichOrdersClientSide(ordersList: Order[]): Promise<Order[]> {
+  if (!ordersList || ordersList.length === 0) return ordersList;
+
+  try {
+    const catalog = await fetchProductsCatalog();
+    if (!catalog || catalog.length === 0) return ordersList;
+
+    const prodById = new Map<string, any>();
+    const prodByName = new Map<string, any>();
+
+    catalog.forEach((p) => {
+      prodById.set(String(p._id), p);
+      if (p.name?.en) {
+        prodByName.set(String(p.name.en).toLowerCase().trim(), p);
+        prodByName.set(cleanProductName(p.name.en), p);
+      }
+      if (p.name?.mr) {
+        prodByName.set(String(p.name.mr).toLowerCase().trim(), p);
+        prodByName.set(cleanProductName(p.name.mr), p);
+      }
+      if (typeof p.name === 'string') {
+        prodByName.set(String(p.name).toLowerCase().trim(), p);
+        prodByName.set(cleanProductName(p.name), p);
+      }
+    });
+
+    ordersList.forEach((order) => {
+      (order.items || []).forEach((item) => {
+        let prod = item.productId ? prodById.get(String(item.productId)) : null;
+        if (!prod && item.name) {
+          const raw = String(item.name).toLowerCase().trim();
+          prod = prodByName.get(raw) || prodByName.get(cleanProductName(raw));
+        }
+
+        if (prod) {
+          if (!item.category || item.category === 'General') {
+            item.category = prod.category || 'General';
+          }
+          if (!item.image && (prod.image || prod.images?.[0])) {
+            item.image = prod.image || prod.images?.[0];
+          }
+          if (!item.unit && prod.unit) {
+            item.unit = prod.unit;
+          }
+          if (!item.brand && prod.brand) {
+            item.brand = prod.brand;
+          }
+        }
+      });
+    });
+  } catch (err) {
+    console.warn('Client-side order enrichment error:', err);
+  }
+
+  return ordersList;
 }
 
 interface OrderItem {
@@ -361,11 +445,12 @@ export default function OrdersPage() {
     setLoading(true);
     const params = storeFilterId ? { store: storeFilterId } : undefined;
     getOrders(params)
-      .then((res) => {
+      .then(async (res) => {
         const data = Array.isArray(res.data) ? res.data : [];
         const sorted = [...data].sort((a, b) => 
           new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
         );
+        await enrichOrdersClientSide(sorted);
         setOrders(sorted);
       })
       .catch((err) => {
@@ -419,11 +504,12 @@ export default function OrdersPage() {
     if (!initialLoadDoneRef.current) return;
     const params = selectedStoreIdRef.current ? { store: selectedStoreIdRef.current } : undefined;
     getOrders(params)
-      .then((res) => {
+      .then(async (res) => {
         const freshOrders: Order[] = Array.isArray(res.data) ? res.data : [];
         const sorted = [...freshOrders].sort((a, b) =>
           new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
         );
+        await enrichOrdersClientSide(sorted);
 
         // Detect new orders
         const newOrders = sorted.filter((o) => !knownOrderIdsRef.current.has(o._id));
@@ -506,7 +592,7 @@ export default function OrdersPage() {
 
   const handleShare = (order: Order) => {
     const itemsList = (order.items || []).map((i, idx) => {
-      const cat = i.category ? `[${i.category}] ` : '';
+      const cat = i.category ? `[Category: ${i.category}] ` : '';
       const unit = i.unit ? ` (${i.unit})` : '';
       return `${idx + 1}. ${cat}${i.name}${unit} × ${i.quantity} = ₹${i.price * i.quantity}`;
     }).join('\n');
@@ -727,14 +813,14 @@ ${itemsList || 'No items details available'}
                                 {i.category && (
                                   <span style={{
                                     fontSize: 10,
-                                    padding: '1px 5px',
+                                    padding: '2px 6px',
                                     borderRadius: 4,
-                                    background: 'rgba(168, 85, 247, 0.15)',
+                                    background: 'rgba(168, 85, 247, 0.2)',
                                     color: 'var(--accent)',
-                                    fontWeight: 600,
+                                    fontWeight: 700,
                                     whiteSpace: 'nowrap'
                                   }}>
-                                    🏷️ {i.category}
+                                    🏷️ Category: {i.category}
                                   </span>
                                 )}
                                 <span style={{ color: 'var(--text-primary)', fontWeight: 500 }}>
@@ -872,14 +958,14 @@ ${itemsList || 'No items details available'}
                       <span key={idx} className="item-pill" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                         {i.category && (
                           <span style={{
-                            fontSize: 9,
-                            padding: '1px 4px',
+                            fontSize: 10,
+                            padding: '2px 6px',
                             borderRadius: 4,
                             background: 'rgba(168, 85, 247, 0.25)',
                             color: 'var(--accent)',
                             fontWeight: 700,
                           }}>
-                            {i.category}
+                            🏷️ Category: {i.category}
                           </span>
                         )}
                         <span>{i.name}{i.unit ? ` (${i.unit})` : ''} × <strong>{i.quantity}</strong></span>
@@ -1288,14 +1374,15 @@ ${itemsList || 'No items details available'}
                           </span>
                           {item.category && (
                             <span style={{
-                              fontSize: 10,
-                              padding: '2px 6px',
+                              fontSize: 11,
+                              padding: '2px 8px',
                               borderRadius: 4,
-                              background: 'rgba(168, 85, 247, 0.2)',
+                              background: 'rgba(168, 85, 247, 0.25)',
                               color: 'var(--accent)',
-                              fontWeight: 700,
+                              fontWeight: 800,
+                              border: '1px solid rgba(168, 85, 247, 0.4)'
                             }}>
-                              🏷️ {item.category}
+                              🏷️ Category: {item.category}
                             </span>
                           )}
                           {item.unit && (

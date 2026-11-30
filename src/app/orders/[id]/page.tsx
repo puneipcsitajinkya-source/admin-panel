@@ -1,8 +1,19 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { getOrder, updateOrderStatus } from '@/services/api';
+import { getOrder, updateOrderStatus, getProducts } from '@/services/api';
 import Toast from '@/components/Toast';
+
+interface OrderItem {
+  productId?: string;
+  name: string;
+  quantity: number;
+  price: number;
+  image?: string;
+  category?: string;
+  unit?: string;
+  brand?: string;
+}
 
 interface Order {
   _id: string;
@@ -12,7 +23,7 @@ interface Order {
   createdAt: string;
   latitude: number;
   longitude: number;
-  items: { name: string; quantity: number; price: number; image?: string }[];
+  items: OrderItem[];
   address?: string;
   subtotal?: number;
   deliveryFee?: number;
@@ -29,6 +40,87 @@ const STATUS_OPTIONS = [
   { value: 'cancelled', label: '❌ Cancelled' },
 ];
 
+let productsCache: any[] | null = null;
+let productsFetchPromise: Promise<any[]> | null = null;
+
+async function fetchProductsCatalog(): Promise<any[]> {
+  if (productsCache && productsCache.length > 0) return productsCache;
+  if (productsFetchPromise) return productsFetchPromise;
+  productsFetchPromise = getProducts()
+    .then((res) => {
+      productsCache = Array.isArray(res.data) ? res.data : [];
+      return productsCache;
+    })
+    .catch((err) => {
+      console.warn('Failed to fetch products catalog:', err);
+      return [];
+    })
+    .finally(() => {
+      productsFetchPromise = null;
+    });
+  return productsFetchPromise;
+}
+
+function cleanProductName(raw: string): string {
+  if (!raw) return '';
+  return String(raw).replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
+async function enrichOrderClientSide(order: Order): Promise<Order> {
+  if (!order || !order.items || order.items.length === 0) return order;
+
+  try {
+    const catalog = await fetchProductsCatalog();
+    if (!catalog || catalog.length === 0) return order;
+
+    const prodById = new Map<string, any>();
+    const prodByName = new Map<string, any>();
+
+    catalog.forEach((p) => {
+      prodById.set(String(p._id), p);
+      if (p.name?.en) {
+        prodByName.set(String(p.name.en).toLowerCase().trim(), p);
+        prodByName.set(cleanProductName(p.name.en), p);
+      }
+      if (p.name?.mr) {
+        prodByName.set(String(p.name.mr).toLowerCase().trim(), p);
+        prodByName.set(cleanProductName(p.name.mr), p);
+      }
+      if (typeof p.name === 'string') {
+        prodByName.set(String(p.name).toLowerCase().trim(), p);
+        prodByName.set(cleanProductName(p.name), p);
+      }
+    });
+
+    order.items.forEach((item) => {
+      let prod = item.productId ? prodById.get(String(item.productId)) : null;
+      if (!prod && item.name) {
+        const raw = String(item.name).toLowerCase().trim();
+        prod = prodByName.get(raw) || prodByName.get(cleanProductName(raw));
+      }
+
+      if (prod) {
+        if (!item.category || item.category === 'General') {
+          item.category = prod.category || 'General';
+        }
+        if (!item.image && (prod.image || prod.images?.[0])) {
+          item.image = prod.image || prod.images?.[0];
+        }
+        if (!item.unit && prod.unit) {
+          item.unit = prod.unit;
+        }
+        if (!item.brand && prod.brand) {
+          item.brand = prod.brand;
+        }
+      }
+    });
+  } catch (err) {
+    console.warn('Client-side order enrichment error:', err);
+  }
+
+  return order;
+}
+
 export default function OrderDetailPage() {
   const params = useParams();
   const router = useRouter();
@@ -43,9 +135,13 @@ export default function OrderDetailPage() {
 
   useEffect(() => {
     getOrder(id)
-      .then((res) => {
-        setOrder(res.data);
-        setStatus(res.data.status);
+      .then(async (res) => {
+        let orderData = res.data;
+        if (orderData) {
+          orderData = await enrichOrderClientSide(orderData);
+        }
+        setOrder(orderData);
+        setStatus(orderData.status);
       })
       .catch(console.error)
       .finally(() => setLoading(false));
@@ -66,10 +162,21 @@ export default function OrderDetailPage() {
 
   const handleShare = () => {
     if (!order) return;
+    const itemsList = (order.items || []).map((i, idx) => {
+      const cat = i.category ? `[Category: ${i.category}] ` : '';
+      const unit = i.unit ? ` (${i.unit})` : '';
+      return `${idx + 1}. ${cat}${i.name}${unit} × ${i.quantity} = ₹${i.price * i.quantity}`;
+    }).join('\n');
+
     const text = `📦 Order #${order._id.slice(-6).toUpperCase()}
 📱 Mobile: ${order.mobile}
 🏠 Address: ${order.address || 'No Address Provided'}
-📍 Location: https://www.google.com/maps?q=${order.latitude},${order.longitude}`;
+📍 Location: https://www.google.com/maps?q=${order.latitude},${order.longitude}
+
+🛒 Items:
+${itemsList}
+
+💰 Total: ₹${order.totalAmount}`;
     setShareText(text);
     setShowShareModal(true);
   };
@@ -182,13 +289,40 @@ export default function OrderDetailPage() {
             <div className="card-body">
               <div className="order-items-list">
                 {order.items.map((item, idx) => (
-                  <div key={idx} className="order-item-row">
+                  <div key={idx} className="order-item-row" style={{ alignItems: 'flex-start' }}>
                     {item.image ? (
                       <img src={item.image} alt={item.name} className="order-item-img" />
                     ) : (
-                      <div className="order-item-img" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 20 }}>🥦</div>
+                      <div className="order-item-img" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 20 }}>📦</div>
                     )}
-                    <div className="order-item-name">{item.name}</div>
+                    <div className="order-item-name">
+                      <div style={{ fontWeight: 600, color: 'var(--text-primary)', fontSize: 14 }}>{item.name}</div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4, flexWrap: 'wrap' }}>
+                        {item.category && (
+                          <span style={{
+                            fontSize: 11,
+                            padding: '2px 8px',
+                            borderRadius: 6,
+                            background: 'rgba(168, 85, 247, 0.25)',
+                            color: 'var(--accent)',
+                            fontWeight: 700,
+                            border: '1px solid rgba(168, 85, 247, 0.4)'
+                          }}>
+                            🏷️ Category: {item.category}
+                          </span>
+                        )}
+                        {item.unit && (
+                          <span style={{ fontSize: 11, color: 'var(--text-muted)', background: 'rgba(255,255,255,0.08)', padding: '2px 6px', borderRadius: 4 }}>
+                            ⚖️ {item.unit}
+                          </span>
+                        )}
+                        {item.brand && (
+                          <span style={{ fontSize: 11, color: 'var(--info)' }}>
+                            {item.brand}
+                          </span>
+                        )}
+                      </div>
+                    </div>
                     <div className="order-item-qty">× {item.quantity}</div>
                     <div className="order-item-price">₹{item.price * item.quantity}</div>
                   </div>
