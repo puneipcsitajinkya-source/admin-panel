@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { createProduct, getCategories, getSubcategories, getStores } from '@/services/api';
 import Toast from '@/components/Toast';
@@ -38,6 +38,7 @@ export default function AddProductPage() {
   });
 
   const [loading, setLoading] = useState(false);
+  const isSubmittingRef = useRef(false);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
   const [subcategories, setSubcategories] = useState<{ _id: string; name: string }[]>([]);
   const [selectedCategoryId, setSelectedCategoryId] = useState('');
@@ -88,42 +89,53 @@ export default function AddProductPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    // Guard against rapid duplicate submissions (e.g. double click/tap)
+    if (isSubmittingRef.current || loading) return;
+
     if (!form.nameEn || !form.nameMr || !form.price) {
       setToast({ message: 'English/Marathi Names and Price are required', type: 'error' });
       return;
     }
-    setLoading(true);
     if (!form.store) {
       setToast({ message: 'Store is required', type: 'error' });
       return;
     }
 
+    isSubmittingRef.current = true;
+    setLoading(true);
+
     const filteredImages = form.images.filter((img) => img.trim() !== '');
     try {
       const res = await createProduct({
         name: {
-          en: form.nameEn,
-          mr: form.nameMr,
+          en: form.nameEn.trim(),
+          mr: form.nameMr.trim(),
         },
-        description: form.description,
+        description: form.description.trim(),
         price: Number(form.price),
         mrp: Number(form.mrp),
         discount: Number(form.discount),
-        category: form.category,
-        subcategory: form.subcategory || undefined,
+        category: form.category.trim(),
+        subcategory: form.subcategory ? form.subcategory.trim() : undefined,
         image: filteredImages[0] || undefined,
         images: filteredImages,
-        unit: form.unit,
-        brand: form.brand,
+        unit: form.unit.trim(),
+        brand: form.brand.trim(),
         inStock: form.inStock,
         store: form.store || undefined,
       });
       const newId = res.data?._id || res.data?.data?._id;
       setToast({ message: 'Product added successfully!', type: 'success' });
-      setTimeout(() => { if (newId) sessionStorage.setItem('scrollToProductId', newId); router.back(); router.refresh(); }, 1000);
-    } catch {
-      setToast({ message: 'Failed to add product', type: 'error' });
-    } finally {
+      // Keep isSubmittingRef.current true during transition so duplicate requests cannot fire
+      setTimeout(() => {
+        if (newId) sessionStorage.setItem('scrollToProductId', newId);
+        router.back();
+        router.refresh();
+      }, 800);
+    } catch (err: any) {
+      const errMsg = err?.response?.data?.message || 'Failed to add product';
+      setToast({ message: errMsg, type: 'error' });
+      isSubmittingRef.current = false;
       setLoading(false);
     }
   };
@@ -380,10 +392,23 @@ export default function AddProductPage() {
               </div>
 
               <div style={{ display: 'flex', gap: 10, marginTop: 24 }}>
-                <button type="submit" className="btn btn-primary" disabled={loading} style={{ flex: 1 }}>
-                  {loading ? 'Saving...' : '✅ Save Product'}
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  disabled={loading}
+                  style={{
+                    flex: 1,
+                    opacity: loading ? 0.7 : 1,
+                    cursor: loading ? 'not-allowed' : 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 8,
+                  }}
+                >
+                  {loading ? '⏳ Saving Product...' : '✅ Save Product'}
                 </button>
-                <button type="button" className="btn btn-secondary" onClick={() => router.back()}>
+                <button type="button" className="btn btn-secondary" disabled={loading} onClick={() => router.back()}>
                   Cancel
                 </button>
               </div>

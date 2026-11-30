@@ -133,13 +133,29 @@ function injectAlarmStyles() {
   document.head.appendChild(style);
 }
 
+interface OrderItem {
+  productId?: string;
+  name: string;
+  quantity: number;
+  price: number;
+  category?: string;
+  image?: string;
+  unit?: string;
+  brand?: string;
+}
+
 interface Order {
   _id: string;
   mobile: string;
   totalAmount: number;
+  subtotal?: number;
+  deliveryFee?: number;
+  gstAmount?: number;
+  handlingFee?: number;
+  paymentMethod?: string;
   status: string;
   createdAt: string;
-  items: { name: string; quantity: number; price: number }[];
+  items: OrderItem[];
   latitude: number;
   longitude: number;
   address?: string;
@@ -175,6 +191,7 @@ export default function OrdersPage() {
   const [loading, setLoading] = useState(true);
   const [updating, setUpdating] = useState<string | null>(null);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+  const [selectedOrderDetails, setSelectedOrderDetails] = useState<Order | null>(null);
   const [shareOrder, setShareOrder] = useState<Order | null>(null);
   const [shareText, setShareText] = useState('');
   const [user, setUser] = useState<any>(null);
@@ -488,11 +505,25 @@ export default function OrdersPage() {
   };
 
   const handleShare = (order: Order) => {
-    const text = `📦 Order #${order._id.slice(-6).toUpperCase()}
+    const itemsList = (order.items || []).map((i, idx) => {
+      const cat = i.category ? `[${i.category}] ` : '';
+      const unit = i.unit ? ` (${i.unit})` : '';
+      return `${idx + 1}. ${cat}${i.name}${unit} × ${i.quantity} = ₹${i.price * i.quantity}`;
+    }).join('\n');
+
+    const text = `📦 ORDER #${order._id.slice(-6).toUpperCase()}
 👤 Customer: ${order.customerName || 'Guest'}
 📱 Mobile: ${order.mobile}
 🏠 Address: ${order.address || 'No Address Provided'}
-📍 Location: https://www.google.com/maps?q=${order.latitude},${order.longitude}${order.instructions ? `\n📝 Instructions: ${order.instructions}` : ''}`;
+📍 Location: https://www.google.com/maps?q=${order.latitude},${order.longitude}${order.instructions ? `\n📝 Instructions: ${order.instructions}` : ''}
+💳 Payment: ${order.paymentMethod || 'Cash on Delivery'}
+
+🛒 PRODUCTS & CATEGORIES:
+${itemsList || 'No items details available'}
+
+💰 Total Amount: ₹${order.totalAmount}
+⏱️ Placed: ${new Date(order.createdAt).toLocaleString('en-IN')}`;
+
     setShareOrder(order);
     setShareText(text);
   };
@@ -690,16 +721,56 @@ export default function OrdersPage() {
                           </span>
                         </td>
                         <td>
-                          {order.items.slice(0, 2).map((i, idx) => (
-                            <div key={idx} style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                              {i.name} × {i.quantity}
-                            </div>
-                          ))}
-                          {order.items.length > 2 && (
-                            <div style={{ fontSize: 11, color: 'var(--text-muted)', fontStyle: 'italic' }}>
-                              + {order.items.length - 2} more...
-                            </div>
-                          )}
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                            {order.items.slice(0, 3).map((i, idx) => (
+                              <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
+                                {i.category && (
+                                  <span style={{
+                                    fontSize: 10,
+                                    padding: '1px 5px',
+                                    borderRadius: 4,
+                                    background: 'rgba(168, 85, 247, 0.15)',
+                                    color: 'var(--accent)',
+                                    fontWeight: 600,
+                                    whiteSpace: 'nowrap'
+                                  }}>
+                                    🏷️ {i.category}
+                                  </span>
+                                )}
+                                <span style={{ color: 'var(--text-primary)', fontWeight: 500 }}>
+                                  {i.name}
+                                </span>
+                                {i.unit && <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>({i.unit})</span>}
+                                <span style={{ color: 'var(--text-muted)', fontWeight: 600 }}>× {i.quantity}</span>
+                              </div>
+                            ))}
+                            {order.items.length > 3 && (
+                              <div style={{ fontSize: 11, color: 'var(--text-muted)', fontStyle: 'italic' }}>
+                                + {order.items.length - 3} more items...
+                              </div>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => setSelectedOrderDetails(order)}
+                              style={{
+                                marginTop: 4,
+                                alignSelf: 'flex-start',
+                                padding: '3px 8px',
+                                fontSize: 11,
+                                borderRadius: 4,
+                                background: 'rgba(59, 130, 246, 0.15)',
+                                color: 'var(--info)',
+                                border: '1px solid rgba(59, 130, 246, 0.3)',
+                                cursor: 'pointer',
+                                fontWeight: 600,
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 4,
+                              }}
+                            >
+                              👁️ All Product Details ({order.items.length})
+                            </button>
+                          </div>
                         </td>
                         <td className="text-accent fw-bold">₹{order.totalAmount}</td>
                         <td>
@@ -798,14 +869,34 @@ export default function OrdersPage() {
 
                   <div className="mobile-order-items">
                     {order.items.map((i, idx) => (
-                      <span key={idx} className="item-pill">
-                        {i.name} × <strong>{i.quantity}</strong>
+                      <span key={idx} className="item-pill" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                        {i.category && (
+                          <span style={{
+                            fontSize: 9,
+                            padding: '1px 4px',
+                            borderRadius: 4,
+                            background: 'rgba(168, 85, 247, 0.25)',
+                            color: 'var(--accent)',
+                            fontWeight: 700,
+                          }}>
+                            {i.category}
+                          </span>
+                        )}
+                        <span>{i.name}{i.unit ? ` (${i.unit})` : ''} × <strong>{i.quantity}</strong></span>
                       </span>
                     ))}
                   </div>
 
                   <div className="mobile-order-footer">
                     <div className="mobile-order-actions">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedOrderDetails(order)}
+                        className="btn btn-primary btn-sm"
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                      >
+                        👁️ Details
+                      </button>
                       <a
                         href={`https://www.google.com/maps?q=${order.latitude},${order.longitude}`}
                         target="_blank"
@@ -990,6 +1081,331 @@ export default function OrdersPage() {
             >
               🔇 Stop Ring & Close
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* ═══ FULL ORDER & PRODUCT DETAILS MODAL ═══ */}
+      {selectedOrderDetails && (
+        <div
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            background: 'rgba(0, 0, 0, 0.75)',
+            backdropFilter: 'blur(4px)',
+            zIndex: 1000,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 16,
+          }}
+          onClick={() => setSelectedOrderDetails(null)}
+        >
+          <div
+            className="card"
+            style={{
+              maxWidth: 680,
+              width: '100%',
+              maxHeight: '90vh',
+              overflowY: 'auto',
+              padding: 24,
+              borderRadius: 16,
+              background: 'var(--bg-card)',
+              border: '1px solid var(--border)',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Header */}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '1px solid var(--border)', paddingBottom: 16, marginBottom: 16 }}>
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                  <h3 style={{ margin: 0, fontSize: 18, color: '#fff' }}>
+                    📦 Order #{selectedOrderDetails._id.slice(-6).toUpperCase()}
+                  </h3>
+                  <span style={{
+                    fontSize: 11,
+                    padding: '3px 8px',
+                    borderRadius: 6,
+                    fontWeight: 700,
+                    textTransform: 'uppercase',
+                    background: selectedOrderDetails.status === 'delivered' ? 'rgba(34, 197, 94, 0.2)' : selectedOrderDetails.status === 'cancelled' ? 'rgba(239, 68, 68, 0.2)' : 'rgba(168, 85, 247, 0.2)',
+                    color: selectedOrderDetails.status === 'delivered' ? '#22c55e' : selectedOrderDetails.status === 'cancelled' ? '#ef4444' : 'var(--accent)',
+                  }}>
+                    {statusLabel[selectedOrderDetails.status] || selectedOrderDetails.status}
+                  </span>
+                  {selectedOrderDetails.store?.name && (
+                    <span style={{
+                      fontSize: 11,
+                      padding: '3px 8px',
+                      borderRadius: 6,
+                      background: 'rgba(59, 130, 246, 0.15)',
+                      color: 'var(--info)',
+                      fontWeight: 600,
+                    }}>
+                      🏪 {selectedOrderDetails.store.name}
+                    </span>
+                  )}
+                </div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
+                  🕒 Placed on {new Date(selectedOrderDetails.createdAt).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true })}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedOrderDetails(null)}
+                style={{
+                  background: 'rgba(255, 255, 255, 0.08)',
+                  border: 'none',
+                  color: 'var(--text-muted)',
+                  fontSize: 16,
+                  width: 32,
+                  height: 32,
+                  borderRadius: 16,
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* Customer & Delivery Information Grid */}
+            <div style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
+              gap: 12,
+              background: 'var(--bg-secondary)',
+              border: '1px solid var(--border)',
+              borderRadius: 12,
+              padding: 14,
+              marginBottom: 20,
+            }}>
+              <div>
+                <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 600, textTransform: 'uppercase' }}>👤 Customer Details</div>
+                <div style={{ fontWeight: 700, fontSize: 14, color: 'var(--text-primary)', marginTop: 2 }}>
+                  {selectedOrderDetails.customerName || 'Guest Customer'}
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4 }}>
+                  <a href={`tel:${selectedOrderDetails.mobile}`} style={{ fontSize: 13, color: 'var(--accent)', fontWeight: 600, textDecoration: 'none' }}>
+                    📞 {selectedOrderDetails.mobile}
+                  </a>
+                  <a
+                    href={`https://wa.me/91${selectedOrderDetails.mobile.replace(/\D/g, '').slice(-10)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    style={{ fontSize: 11, background: '#25D366', color: '#fff', padding: '2px 6px', borderRadius: 4, textDecoration: 'none', fontWeight: 600 }}
+                  >
+                    💬 WhatsApp
+                  </a>
+                </div>
+              </div>
+
+              <div>
+                <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 600, textTransform: 'uppercase' }}>🏠 Delivery Address</div>
+                <div style={{ fontSize: 13, color: 'var(--text-primary)', marginTop: 2, lineHeight: 1.4 }}>
+                  {selectedOrderDetails.address || 'No address specified'}
+                </div>
+                <a
+                  href={`https://www.google.com/maps?q=${selectedOrderDetails.latitude},${selectedOrderDetails.longitude}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, color: 'var(--info)', marginTop: 4, textDecoration: 'underline' }}
+                >
+                  📍 Open Live Location in Google Maps
+                </a>
+              </div>
+
+              {selectedOrderDetails.instructions && (
+                <div style={{ gridColumn: '1 / -1', background: 'rgba(234, 179, 8, 0.1)', border: '1px solid rgba(234, 179, 8, 0.3)', borderRadius: 8, padding: '8px 12px' }}>
+                  <span style={{ fontSize: 11, fontWeight: 700, color: '#eab308' }}>📝 Instructions: </span>
+                  <span style={{ fontSize: 12, color: 'var(--text-primary)' }}>{selectedOrderDetails.instructions}</span>
+                </div>
+              )}
+            </div>
+
+            {/* Product Details Section */}
+            <div style={{ marginBottom: 20 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                <h4 style={{ margin: 0, fontSize: 15, color: '#fff', display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <span>🛒 Products & Categories</span>
+                  <span style={{ fontSize: 11, padding: '2px 7px', borderRadius: 10, background: 'var(--accent)', color: '#fff' }}>
+                    {selectedOrderDetails.items?.length || 0} items
+                  </span>
+                </h4>
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 320, overflowY: 'auto', paddingRight: 4 }}>
+                {(selectedOrderDetails.items || []).map((item, idx) => (
+                  <div
+                    key={idx}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 12,
+                      padding: 12,
+                      borderRadius: 10,
+                      background: 'var(--bg-secondary)',
+                      border: '1px solid var(--border)',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                      {/* Product Thumbnail */}
+                      <div style={{
+                        width: 48,
+                        height: 48,
+                        borderRadius: 8,
+                        overflow: 'hidden',
+                        background: 'rgba(255,255,255,0.05)',
+                        border: '1px solid var(--border)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flexShrink: 0,
+                      }}>
+                        {item.image ? (
+                          <img
+                            src={item.image}
+                            alt={item.name}
+                            style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+                            onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                          />
+                        ) : (
+                          <span style={{ fontSize: 20 }}>📦</span>
+                        )}
+                      </div>
+
+                      {/* Name, Category, Unit, Brand */}
+                      <div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                          <span style={{ fontWeight: 600, fontSize: 14, color: 'var(--text-primary)' }}>
+                            {item.name}
+                          </span>
+                          {item.category && (
+                            <span style={{
+                              fontSize: 10,
+                              padding: '2px 6px',
+                              borderRadius: 4,
+                              background: 'rgba(168, 85, 247, 0.2)',
+                              color: 'var(--accent)',
+                              fontWeight: 700,
+                            }}>
+                              🏷️ {item.category}
+                            </span>
+                          )}
+                          {item.unit && (
+                            <span style={{ fontSize: 11, color: 'var(--text-muted)', background: 'rgba(255,255,255,0.08)', padding: '1px 5px', borderRadius: 4 }}>
+                              ⚖️ {item.unit}
+                            </span>
+                          )}
+                          {item.brand && (
+                            <span style={{ fontSize: 11, color: 'var(--info)' }}>
+                              🏷️ {item.brand}
+                            </span>
+                          )}
+                        </div>
+
+                        <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
+                          Price: ₹{item.price} each × <strong>{item.quantity} qty</strong>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Item Total */}
+                    <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                      <div style={{ fontSize: 15, fontWeight: 700, color: '#22c55e' }}>
+                        ₹{item.price * item.quantity}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Bill Summary / Invoice Breakdown */}
+            <div style={{
+              background: 'var(--bg-secondary)',
+              border: '1px solid var(--border)',
+              borderRadius: 12,
+              padding: 14,
+              marginBottom: 20,
+            }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: 'var(--text-secondary)', marginBottom: 6 }}>
+                <span>Subtotal (Items Total):</span>
+                <span>₹{selectedOrderDetails.subtotal || selectedOrderDetails.items.reduce((s, i) => s + i.price * i.quantity, 0)}</span>
+              </div>
+              {selectedOrderDetails.deliveryFee !== undefined && selectedOrderDetails.deliveryFee > 0 && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: 'var(--text-secondary)', marginBottom: 6 }}>
+                  <span>Delivery Fee:</span>
+                  <span>₹{selectedOrderDetails.deliveryFee}</span>
+                </div>
+              )}
+              {selectedOrderDetails.gstAmount !== undefined && selectedOrderDetails.gstAmount > 0 && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: 'var(--text-secondary)', marginBottom: 6 }}>
+                  <span>GST / Taxes:</span>
+                  <span>₹{selectedOrderDetails.gstAmount}</span>
+                </div>
+              )}
+              {selectedOrderDetails.handlingFee !== undefined && selectedOrderDetails.handlingFee > 0 && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: 'var(--text-secondary)', marginBottom: 6 }}>
+                  <span>Handling Fee:</span>
+                  <span>₹{selectedOrderDetails.handlingFee}</span>
+                </div>
+              )}
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 16, fontWeight: 800, color: '#fff', borderTop: '1px solid var(--border)', paddingTop: 10, marginTop: 4 }}>
+                <span>Grand Total:</span>
+                <span style={{ color: 'var(--accent)' }}>₹{selectedOrderDetails.totalAmount}</span>
+              </div>
+              <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 6 }}>
+                Payment Method: <strong>{selectedOrderDetails.paymentMethod || 'Cash on Delivery (COD)'}</strong>
+              </div>
+            </div>
+
+            {/* Modal Footer Controls */}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Status:</span>
+                <select
+                  className="form-input"
+                  value={selectedOrderDetails.status}
+                  disabled={updating === selectedOrderDetails._id}
+                  onChange={(e) => {
+                    handleStatusChange(selectedOrderDetails._id, e.target.value);
+                    setSelectedOrderDetails(prev => prev ? { ...prev, status: e.target.value } : null);
+                  }}
+                  style={{ padding: '6px 12px', fontSize: 12 }}
+                >
+                  {STATUS_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => handleShare(selectedOrderDetails)}
+                  style={{ display: 'flex', alignItems: 'center', gap: 6 }}
+                >
+                  📤 Share Order
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() => setSelectedOrderDetails(null)}
+                >
+                  Done
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}

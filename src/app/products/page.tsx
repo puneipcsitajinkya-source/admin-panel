@@ -92,7 +92,14 @@ export default function ProductsPage() {
 
     Promise.all([getProducts(queryParams), getCategories()])
       .then(([prodRes, catRes]) => {
-        setProducts(prodRes.data);
+        const rawProds: Product[] = prodRes.data || [];
+        const seenIds = new Set<string>();
+        const uniqueProds = rawProds.filter((p) => {
+          if (!p || !p._id || seenIds.has(p._id)) return false;
+          seenIds.add(p._id);
+          return true;
+        });
+        setProducts(uniqueProds);
         const seen = new Set<string>();
         const uniqueCats = (catRes.data || []).filter((cat: Category) => {
           const name = (cat.name || '').trim().toLowerCase();
