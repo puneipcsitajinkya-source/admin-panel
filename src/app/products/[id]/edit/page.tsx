@@ -113,24 +113,27 @@ export default function EditProductPage() {
       return;
     }
 
+    const enTrimmed = form.nameEn.trim();
+    const mrTrimmed = form.nameMr.trim() || enTrimmed;
+
     const filteredImages = form.images.filter((img) => img.trim() !== '');
       await updateProduct(id, {
         name: {
-          en: form.nameEn,
-          mr: form.nameMr,
+          en: enTrimmed,
+          mr: mrTrimmed,
         },
-        description: form.description,
+        description: form.description.trim(),
         price: Number(form.price),
-        mrp: Number(form.mrp),
-        discount: Number(form.discount),
-        category: form.category,
-        subcategory: form.subcategory || undefined,
+        mrp: Number(form.mrp) || Number(form.price),
+        discount: Number(form.discount) || 0,
+        category: form.category.trim(),
+        subcategory: form.subcategory && form.subcategory.trim() !== '' ? form.subcategory.trim() : undefined,
         image: filteredImages[0] || undefined,
         images: filteredImages,
-        unit: form.unit,
-        brand: form.brand,
+        unit: form.unit.trim() || '1 pc',
+        brand: form.brand.trim(),
         inStock: form.inStock,
-        store: form.store || undefined,
+        store: form.store && form.store.trim() !== '' ? form.store.trim() : undefined,
       });
       setToast({ message: 'Product updated!', type: 'success' });
       setTimeout(() => { sessionStorage.setItem('scrollToProductId', id); router.back(); router.refresh(); }, 1000);
@@ -181,12 +184,12 @@ export default function EditProductPage() {
                     />
                   </div>
                   <div className="form-group">
-                    <label className="form-label">Product Name (Marathi) *</label>
+                    <label className="form-label">Product Name (Marathi)</label>
                     <input
                       className="form-input"
+                      placeholder="optional"
                       value={form.nameMr}
                       onChange={(e) => setForm({ ...form, nameMr: e.target.value })}
-                      required
                     />
                   </div>
                 </div>

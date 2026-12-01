@@ -92,8 +92,11 @@ export default function AddProductPage() {
     // Guard against rapid duplicate submissions (e.g. double click/tap)
     if (isSubmittingRef.current || loading) return;
 
-    if (!form.nameEn || !form.nameMr || !form.price) {
-      setToast({ message: 'English/Marathi Names and Price are required', type: 'error' });
+    const enTrimmed = form.nameEn.trim();
+    const mrTrimmed = form.nameMr.trim() || enTrimmed;
+
+    if (!enTrimmed || !form.price) {
+      setToast({ message: 'Product Name (English) and Price are required', type: 'error' });
       return;
     }
     if (!form.store) {
@@ -108,8 +111,8 @@ export default function AddProductPage() {
     try {
       const res = await createProduct({
         name: {
-          en: form.nameEn.trim(),
-          mr: form.nameMr.trim(),
+          en: enTrimmed,
+          mr: mrTrimmed,
         },
         description: form.description.trim(),
         price: Number(form.price),
@@ -133,7 +136,8 @@ export default function AddProductPage() {
         router.refresh();
       }, 800);
     } catch (err: any) {
-      const errMsg = err?.response?.data?.message || err?.message || 'Failed to add product';
+      const rawMsg = err?.response?.data?.message;
+      const errMsg = Array.isArray(rawMsg) ? rawMsg.join(', ') : (rawMsg || err?.message || 'Failed to add product');
       setToast({ message: errMsg, type: 'error' });
       isSubmittingRef.current = false;
       setLoading(false);
@@ -165,13 +169,12 @@ export default function AddProductPage() {
                   />
                 </div>
                 <div className="form-group">
-                  <label className="form-label">Product Name (Marathi) *</label>
+                  <label className="form-label">Product Name (Marathi)</label>
                   <input
                     className="form-input"
-                    placeholder="e.g. ताजे टोमॅटो"
+                    placeholder="e.g. ताजे टोमॅटो (optional)"
                     value={form.nameMr}
                     onChange={(e) => setForm({ ...form, nameMr: e.target.value })}
-                    required
                   />
                 </div>
               </div>
